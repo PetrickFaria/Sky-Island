@@ -6,7 +6,6 @@ import java.util.UUID;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Registry;
@@ -29,34 +28,19 @@ final class IslandConstruction {
     private static final BlockState DIRT = Blocks.DIRT.defaultBlockState();
     private static final BlockState BRICKS = Blocks.STONE_BRICKS.defaultBlockState();
     private static final int FLAGS = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
-    private static final ConcurrentHashMap<Integer, Costs> BASE_COSTS = new ConcurrentHashMap<>();
+    static final int STAGE_TICKS = 50;
 
     // Holds at most one explicitly requested chunk per job. Expiration also
     // releases abandoned requests if the dimension or job no longer ticks.
     private static final TicketType<UUID> CONSTRUCTION = TicketType.create(
             "skyisland_construction", Comparator.<UUID>naturalOrder(), 2500);
 
-    record Costs(int dirt, int bricks) {}
     private record ChunkRequest(ServerLevel level, long position) {}
 
     private IslandConstruction() {}
 
-    static Costs costs(IslandData.Island island) {
-        if (island.level >= IslandShape.MAX_LEVEL) return new Costs(0, 0);
-        Costs base = BASE_COSTS.computeIfAbsent(island.next(), target -> {
-            int dirt = 0;
-            int bricks = 0;
-            for (IslandShape.Cell cell : IslandShape.plan(target)) {
-                switch (cell.material()) {
-                    case DIRT -> dirt++;
-                    case BRICKS, NEW_RIM -> bricks++;
-                    case OLD_RIM -> { }
-                }
-            }
-            return new Costs(dirt, bricks);
-        });
-        int reclaim = island.rim.cardinality();
-        return new Costs(base.dirt + reclaim, base.bricks - reclaim);
+    static IslandCosts costs(IslandData.Island island) {
+        return IslandCosts.forTarget(island.next());
     }
 
     static void prepare(ServerLevel level, IslandData data, IslandData.Island island) {
@@ -114,10 +98,10 @@ final class IslandConstruction {
         return materialStatus(island, costs(island));
     }
 
-    static Status materialStatus(IslandData.Island island, Costs cost) {
+    static Status materialStatus(IslandData.Island island, IslandCosts cost) {
         if (island.xp < IslandShape.xp(island.next())) return Status.XP;
-        if (island.dirt < cost.dirt) return Status.DIRT;
-        if (island.bricks < cost.bricks) return Status.BRICKS;
+        if (island.dirt < cost.dirt()) return Status.DIRT;
+        if (island.bricks < cost.bricks()) return Status.BRICKS;
         return Status.READY;
     }
 
@@ -150,6 +134,8 @@ final class IslandConstruction {
         BlockPos center = island.address.core();
         IslandData.Job job = island.job;
         List<IslandShape.Cell> plan = IslandShape.plan(job.target);
+        long now = world.getGameTime();
+        if (job.authorized && now < job.stageAt) return 0;
         if (world.hasChunkAt(center) && !world.getBlockState(center).is(SkyIsland.CORE.get())) {
             return blocked(data, island, Status.MISSING_CORE, 0, world);
         }
@@ -179,20 +165,24 @@ final class IslandConstruction {
                 }
             } else {
                 Status result = place(world, island, job, cell, pos, existing);
-                if (result == Status.PAUSED_BRICKS) {
-                    job.refillBricks = (int) plan.subList(job.cursor, plan.size()).stream()
-                            .filter(remaining -> remaining.material() == Material.BRICKS || remaining.material() == Material.NEW_RIM)
-                            .count();
-                }
                 if (result != Status.BUILDING) return blocked(data, island, result, attempted, world);
-                job.refillBricks = 0;
+                if (job.target > 1 && (job.stageAt == 0 || job.cursor == 0
+                        || plan.get(job.cursor - 1).diameter() != cell.diameter())) {
+                    job.stageAt = now;
+                }
                 if (attempted == 1 && Settings.EFFECTS.get() && (world.getGameTime() & 3) == 0) {
                     world.sendParticles(ParticleTypes.END_ROD, pos.getX() + 0.5, pos.getY() + 0.8,
                             pos.getZ() + 0.5, 1, 0.1, 0.15, 0.1, 0);
                 }
             }
             job.cursor++;
-            if (job.authorized) data.setDirty();
+            if (job.authorized) {
+                data.setDirty();
+                if (job.cursor < plan.size() && plan.get(job.cursor).diameter() != cell.diameter()) {
+                    job.stageAt = Math.max(job.stageAt + STAGE_TICKS, now + 1);
+                    break;
+                }
+            }
         }
         island.status = job.authorized ? Status.BUILDING : Status.CHECKING;
         if (job.cursor == plan.size() && available(world, island, center, requests)) {
@@ -252,14 +242,13 @@ final class IslandConstruction {
     }
 
     private static void authorize(ServerLevel world, IslandData data, IslandData.Island island, IslandData.Job job) {
-        Costs cost = costs(island);
+        IslandCosts cost = costs(island);
         job.reusable.and(island.rim);
         job.xp = IslandShape.xp(job.target);
-        job.quotedDirt = cost.dirt;
-        job.quotedBricks = cost.bricks;
-        job.dirt = cost.dirt;
-        job.bricks = cost.bricks;
+        job.dirt = cost.dirt();
+        job.bricks = cost.bricks();
         job.cursor = 0;
+        job.stageAt = job.target == 1 ? 0 : world.getGameTime() + STAGE_TICKS;
         data.endCheck(island);
         job.ready = false;
         job.authorized = true;
@@ -280,18 +269,20 @@ final class IslandConstruction {
             if (!job.reusable.get(cell.rimIndex()) || !island.rim.get(cell.rimIndex())
                     || !existing.is(Blocks.STONE_BRICKS)) return Status.BUILDING;
             if (!world.setBlock(pos, DIRT, FLAGS)) return Status.PAUSED_BLOCK;
-            job.dirt--;
-            job.bricks++;
+            if (job.legacyMaterials) {
+                job.dirt--;
+                job.bricks++;
+            }
             island.rim.clear(cell.rimIndex());
             return Status.BUILDING;
         }
         if (!existing.isAir()) return Status.PAUSED_BLOCK;
         boolean brick = type != Material.DIRT;
-        if (brick && job.bricks == 0 && island.bricks == 0) return Status.PAUSED_BRICKS;
         if (!world.setBlock(pos, brick ? BRICKS : DIRT, FLAGS)) return Status.PAUSED_BLOCK;
-        if (!brick) job.dirt--;
-        else if (job.bricks > 0) job.bricks--;
-        else island.bricks--;
+        if (job.legacyMaterials) {
+            if (brick) job.bricks--;
+            else job.dirt--;
+        }
         if (type == Material.NEW_RIM) job.newRim.set(cell.rimIndex());
         return Status.BUILDING;
     }
@@ -299,8 +290,12 @@ final class IslandConstruction {
     private static void finish(ServerLevel world, IslandData data, IslandData.Island island, IslandData.Job job) {
         island.level = job.target;
         island.rim = job.newRim;
-        island.dirt += job.dirt;
-        island.bricks += job.bricks;
+        // Older authorized jobs already paid their original quote. Refund only unused
+        // parts of that reservation, without drawing from the current stock a second time.
+        if (job.legacyMaterials) {
+            island.dirt += Math.max(0, job.dirt);
+            island.bricks += Math.max(0, job.bricks);
+        }
         releaseTicket(world, island);
         island.job = null;
         island.status = island.level == IslandShape.MAX_LEVEL ? Status.MAX : Status.READY;

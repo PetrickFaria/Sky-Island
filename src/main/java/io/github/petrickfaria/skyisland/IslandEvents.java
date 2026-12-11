@@ -20,8 +20,8 @@ import net.minecraftforge.fml.common.Mod;
 final class IslandEvents {
     static final ResourceKey<DimensionType> FLOATING = ResourceKey.create(Registry.DIMENSION_TYPE_REGISTRY,
             ResourceLocation.fromNamespaceAndPath(SkyIsland.ID, "floating"));
-    static final BlockPos STARTER_CORE = new BlockPos(0, 100, 0);
-    static final BlockPos STARTER_SPAWN = new BlockPos(1, 101, 0);
+    static final BlockPos STARTER_CORE = new BlockPos(0, 99, 0);
+    static final BlockPos STARTER_SPAWN = new BlockPos(1, 100, 0);
 
     private IslandEvents() {}
 

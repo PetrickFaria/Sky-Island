@@ -4,19 +4,19 @@ Mod para Minecraft Java Edition 1.19.2 com Forge 43.5.0 e Java 17. A Central da 
 
 ## Instalação
 
-Coloque `Sky-Island-1.0.1.jar` na pasta `mods` de uma instância com Forge 43.5.0. Use o mesmo JAR no cliente e no servidor dedicado. Para atualizar o mod em um mundo em uso, faça uma cópia do mundo primeiro.
+Coloque `Sky-Island-1.0.2.jar` na pasta `mods` de uma instância com Forge 43.5.0. Use o mesmo JAR no cliente e no servidor dedicado. Para atualizar o mod em um mundo em uso, faça uma cópia do mundo primeiro.
 
 ## Central da Ilha
 
 - Fabrique a Central com quatro obsidianas nos cantos, dois tijolos de pedra acima e abaixo do centro, dois lingotes de ferro aos lados e um bloco de redstone no centro. Com comandos habilitados, `/give @s skyisland:island_core` também dá o bloco.
 - Posicione a Central onde a superfície deverá ficar. Deixe livres a área circular de 25 blocos de diâmetro e as dez camadas abaixo. A Central começará no nível 0.
-- Abra a interface com o botão direito. Insira terra e tijolos de pedra diretamente, com Shift ou por funis. Use **Depositar XP** quando possuir todos os níveis que faltam. A ativação custa cinco níveis de XP. Cada slot mostra quanto falta, aceita só essa quantidade e fica colorido quando o material está pronto.
-- A Central verifica o terreno e o território quando reúne os recursos. Depois que a verificação liberar o botão, clique em **Ativar Ilha** ou **Expandir Ilha**. Durante a expansão a Central mantém a borda antiga até a etapa final e preserva os blocos e escavações da área antiga.
+- Abra a interface com o botão direito. Insira terra e tijolos de pedra diretamente, com Shift ou por funis. Use **Depositar XP** quando possuir todos os níveis que faltam. A ativação custa 5 níveis de XP, 100 blocos de terra e 25 tijolos de pedra. Cada nível acrescenta 1 nível de XP, 50 terras e 25 tijolos ao próximo custo. Cada slot mostra quanto falta, aceita só essa quantidade e fica colorido quando o material está pronto.
+- A Central verifica o terreno e o território quando reúne os recursos. Depois que a verificação liberar o botão, clique em **Ativar Ilha** ou **Expandir Ilha**. O diâmetro aumenta em etapas separadas por 50 ticks. Uma etapa pode levar mais tempo se houver chunks para carregar ou se o servidor atingir o limite de blocos por tick. Durante a expansão a Central mantém a borda antiga até a etapa final e preserva os blocos e escavações da área antiga.
 - Para mover a Central, confirme **Desvincular** e quebre o bloco. O item que guarda os recursos contém uma referência de uso único ao armazenamento daquele mundo. Para voltar a gerenciar a ilha, coloque uma Central na coordenada original e pressione **Revincular**.
 
 ## Mundo Sky Island
 
-Selecione **Sky Island** na opção de tipo de mundo na criação do mundo. O Minecraft registra o preset personalizado como experimental e exibe um aviso ao criar o mundo. Em servidor dedicado, use `level-type=skyisland:sky_island` em `server.properties` antes de criar um mundo novo. A Central inicial, em **(0, 100, 0)**, começa no nível 1 com os depósitos vazios. O oceano ocupa Y=15 a Y=39. O Nether e o End usam seus geradores Vanilla.
+Selecione **Sky Island** na opção de tipo de mundo na criação do mundo. O Minecraft registra o preset personalizado como experimental e exibe um aviso ao criar o mundo. Em servidor dedicado, use `level-type=skyisland:sky_island` em `server.properties` antes de criar um mundo novo. A Central inicial, em **(0, 99, 0)**, começa no nível 1 com os depósitos vazios. O oceano ocupa Y=14 a Y=38. O Nether e o End usam seus geradores Vanilla. A posição e as camadas dos mundos que já existem seguem os dados salvos nesses mundos.
 
 ## Desenvolvimento
 

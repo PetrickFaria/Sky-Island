@@ -34,8 +34,8 @@ final class IslandMenu extends AbstractContainerMenu {
         this.pos = pos;
         this.core = core;
         var input = new SimpleContainer(2);
-        addSlot(new DepositSlot(input, 0, 221, 49));
-        addSlot(new DepositSlot(input, 1, 221, 68));
+        addSlot(new DepositSlot(input, 0, 9, 55));
+        addSlot(new DepositSlot(input, 1, 9, 74));
         for (int row = 0; row < 3; row++) {
             for (int col = 0; col < 9; col++) {
                 addSlot(new Slot(inventory, col + row * 9 + 9, 44 + col * 18, 161 + row * 18));
@@ -109,7 +109,9 @@ final class IslandMenu extends AbstractContainerMenu {
             var plan = IslandShape.plan(job.target);
             set(Field.CURSOR, job.cursor);
             set(Field.TOTAL, plan.size());
-            set(Field.STEP, plan.get(Math.min(job.cursor, plan.size() - 1)).diameter());
+            int step = job.authorized && job.cursor == 0 ? IslandShape.diameter(island.level)
+                    : plan.get(Math.min(job.cursor - (job.authorized ? 1 : 0), plan.size() - 1)).diameter();
+            set(Field.STEP, step);
         } else {
             set(Field.CURSOR, 0);
             set(Field.TOTAL, 0);

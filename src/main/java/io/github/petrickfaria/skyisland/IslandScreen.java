@@ -4,21 +4,27 @@ import java.io.IOException;
 import java.util.List;
 
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.BufferUploader;
+import com.mojang.blaze3d.platform.Lighting;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
 
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.ConfirmScreen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.client.renderer.LightTexture;
+import net.minecraft.client.renderer.RenderStateShard.ShaderStateShard;
+import net.minecraft.client.renderer.RenderStateShard.TextureStateShard;
+import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.block.model.ItemTransforms.TransformType;
+import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.InventoryMenu;
+import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.RegisterShadersEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -29,11 +35,17 @@ import static io.github.petrickfaria.skyisland.IslandMenu.Field;
 
 @Mod.EventBusSubscriber(modid = SkyIsland.ID, bus = Mod.EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
 final class IslandScreen extends AbstractContainerScreen<IslandMenu> {
-    private static final ResourceLocation[] MATERIAL_SPRITES = {
-        ResourceLocation.withDefaultNamespace("block/dirt"),
-        ResourceLocation.withDefaultNamespace("block/stone_bricks")
-    };
+    private static final int XP_BAR_WIDTH = 92;
+    private static final int HUD_XP_WIDTH = 182;
+    private static final int XP_BAR_HEIGHT = 5;
     private static ShaderInstance grayShader;
+    private static final RenderType GRAY_ITEMS = RenderType.create(
+            "skyisland_gray_items", DefaultVertexFormat.NEW_ENTITY, VertexFormat.Mode.QUADS, 256, false, false,
+            RenderType.CompositeState.builder()
+                    .setShaderState(new ShaderStateShard(() -> grayShader))
+                    .setTextureState(new TextureStateShard(InventoryMenu.BLOCK_ATLAS, false, false))
+                    .createCompositeState(false));
+
     private Button xp, expand, link, dirt, bricks;
 
     IslandScreen(IslandMenu menu, Inventory inventory, Component title) {
@@ -50,7 +62,7 @@ final class IslandScreen extends AbstractContainerScreen<IslandMenu> {
     @SubscribeEvent
     public static void registerShaders(RegisterShadersEvent event) throws IOException {
         var shader = new ShaderInstance(event.getResourceManager(),
-                ResourceLocation.fromNamespaceAndPath(SkyIsland.ID, "material_gray"), DefaultVertexFormat.POSITION_TEX);
+                ResourceLocation.fromNamespaceAndPath(SkyIsland.ID, "material_gray"), DefaultVertexFormat.NEW_ENTITY);
         event.registerShader(shader, registered -> grayShader = registered);
     }
 
@@ -119,19 +131,13 @@ final class IslandScreen extends AbstractContainerScreen<IslandMenu> {
             fill(pose, sx - 1, sy - 1, sx + 16, sy + 16, 0xff373737);
             fill(pose, sx, sy, sx + 16, sy + 16, 0xff8b8b8b);
         }
-        int level = menu.get(Field.LEVEL);
-        if (level < IslandShape.MAX_LEVEL) {
-            int cost = IslandShape.xp(level + 1);
-            int paid = cost - IslandMenu.xpRemaining(level, menu.get(Field.XP));
-            fill(pose, x + 148, y + 43, x + 240, y + 48, 0xff555555);
-            fill(pose, x + 148, y + 43, x + 148 + 92 * paid / cost, y + 48, 0xff268b46);
-        }
+        renderXpBar(pose, x + 148, y + 42);
         for (int index = 0; index < 2; index++) renderMaterial(pose, index);
         int total = menu.get(Field.TOTAL);
         if (total > 0) {
-            fill(pose, x + 8, y + 97, x + 240, y + 103, 0xff555555);
+            fill(pose, x + 8, y + 101, x + 240, y + 103, 0xff555555);
             int bar = (int) (232L * menu.get(Field.CURSOR) / total);
-            fill(pose, x + 8, y + 97, x + 8 + bar, y + 103, 0xff268b86);
+            fill(pose, x + 8, y + 101, x + 8 + bar, y + 103, 0xff268b86);
         }
     }
 
@@ -144,15 +150,18 @@ final class IslandScreen extends AbstractContainerScreen<IslandMenu> {
         label(pose, tr("label.dimensions", dimensions(level), dimensions(next)), 31);
         label(pose, tr("label.xp", menu.get(Field.XP), next == 0 ? 0 : IslandShape.xp(next)), 43);
         for (int index = 0; index < 2; index++) {
-            int y = menu.slots.get(index).y + 5;
-            label(pose, IslandCoreEntity.item(index).getDescription(), y);
-            if (materialReady(index)) {
-                Component ready = tr("material.ready");
-                font.draw(pose, ready, 217 - font.width(ready), y, 0x176021);
+            var slot = menu.slots.get(index);
+            int y = slot.y + 5;
+            Component material = IslandCoreEntity.item(index).getDescription();
+            font.draw(pose, material, 240 - font.width(material), y, 0x404040);
+            if (level < IslandShape.MAX_LEVEL) {
+                boolean ready = materialReady(index);
+                font.draw(pose, tr(ready ? "material.ready" : "material.waiting"),
+                        slot.x + 22, y, ready ? 0x176021 : 0x9e2020);
             }
         }
         IslandData.Status status = IslandData.Status.values()[menu.get(Field.STATUS)];
-        label(pose, Component.translatable(status.translation()), 85);
+        label(pose, Component.translatable(status.translation()), 92);
         font.draw(pose, playerInventoryTitle, 44, 150, 0x404040);
     }
 
@@ -174,13 +183,33 @@ final class IslandScreen extends AbstractContainerScreen<IslandMenu> {
             if (remaining > 0) {
                 renderTooltip(pose, tr(playerXp() < remaining ? "tooltip.xp_short" : "tooltip.xp", remaining), mouseX, mouseY);
             }
-        } else if (isHovering(221, 49, 16, 16, mouseX, mouseY)) {
+        } else if (hoveringMaterial(0, mouseX, mouseY)) {
             materialTooltip(pose, 0, mouseX, mouseY);
-        } else if (isHovering(221, 68, 16, 16, mouseX, mouseY)) {
+        } else if (hoveringMaterial(1, mouseX, mouseY)) {
             materialTooltip(pose, 1, mouseX, mouseY);
-        } else if (menu.get(Field.TOTAL) > 0 && isHovering(8, 97, 232, 6, mouseX, mouseY)) {
+        } else if (menu.get(Field.TOTAL) > 0 && isHovering(8, 101, 232, 4, mouseX, mouseY)) {
             renderTooltip(pose, tr("tooltip.progress", menu.get(Field.CURSOR), menu.get(Field.TOTAL),
                     menu.get(Field.STEP)), mouseX, mouseY);
+        }
+    }
+
+    private boolean hoveringMaterial(int index, int mouseX, int mouseY) {
+        var slot = menu.slots.get(index);
+        return isHovering(slot.x, slot.y, 16, 16, mouseX, mouseY);
+    }
+
+    private void renderXpBar(PoseStack pose, int x, int y) {
+        int level = menu.get(Field.LEVEL);
+        if (level >= IslandShape.MAX_LEVEL) return;
+        int cost = IslandShape.xp(level + 1);
+        int paid = cost - IslandMenu.xpRemaining(level, menu.get(Field.XP));
+        RenderSystem.setShader(GameRenderer::getPositionTexShader);
+        RenderSystem.setShaderTexture(0, GUI_ICONS_LOCATION);
+        blit(pose, x, y, XP_BAR_WIDTH, XP_BAR_HEIGHT, 0, 64, HUD_XP_WIDTH, XP_BAR_HEIGHT, 256, 256);
+        int fillWidth = XP_BAR_WIDTH * paid / cost;
+        if (fillWidth > 0) {
+            blit(pose, x, y, fillWidth, XP_BAR_HEIGHT, 0, 69,
+                    HUD_XP_WIDTH * paid / cost, XP_BAR_HEIGHT, 256, 256);
         }
     }
 
@@ -196,17 +225,9 @@ final class IslandScreen extends AbstractContainerScreen<IslandMenu> {
         var slot = menu.slots.get(index);
         int x = leftPos + slot.x;
         int y = topPos + slot.y;
-        var sprite = minecraft.getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(MATERIAL_SPRITES[index]);
-        RenderSystem.setShader(materialReady(index) ? GameRenderer::getPositionTexShader : () -> grayShader);
-        RenderSystem.setShaderTexture(0, InventoryMenu.BLOCK_ATLAS);
-        var matrix = pose.last().pose();
-        var buffer = Tesselator.getInstance().getBuilder();
-        buffer.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX);
-        buffer.vertex(matrix, x, y + 16, 0).uv(sprite.getU0(), sprite.getV1()).endVertex();
-        buffer.vertex(matrix, x + 16, y + 16, 0).uv(sprite.getU1(), sprite.getV1()).endVertex();
-        buffer.vertex(matrix, x + 16, y, 0).uv(sprite.getU1(), sprite.getV0()).endVertex();
-        buffer.vertex(matrix, x, y, 0).uv(sprite.getU0(), sprite.getV0()).endVertex();
-        BufferUploader.drawWithShader(buffer.end());
+        ItemStack stack = new ItemStack(IslandCoreEntity.item(index));
+        if (materialReady(index)) itemRenderer.renderGuiItem(stack, x, y);
+        else renderGrayItem(stack, x, y);
 
         int remaining = menu.supply(index).remaining();
         if (remaining <= 0) return;
@@ -214,10 +235,30 @@ final class IslandScreen extends AbstractContainerScreen<IslandMenu> {
         int width = font.width(count);
         float scale = Math.min(1f, 15f / (width + 1));
         pose.pushPose();
-        pose.translate(x + 15 - width * scale, y + 15 - 8 * scale, 100);
+        pose.translate(x + 15 - width * scale, y + 15 - 8 * scale, 200);
         pose.scale(scale, scale, 1);
         font.drawShadow(pose, count, 0, 0, 0xffffff);
         pose.popPose();
+    }
+
+    private void renderGrayItem(ItemStack stack, int x, int y) {
+        var model = itemRenderer.getModel(stack, null, null, 0);
+        var matrices = RenderSystem.getModelViewStack();
+        matrices.pushPose();
+        matrices.translate(x + 8, y + 8, 100);
+        matrices.scale(16, -16, 16);
+        RenderSystem.applyModelViewMatrix();
+
+        var buffers = minecraft.renderBuffers().bufferSource();
+        if (!model.usesBlockLight()) Lighting.setupForFlatItems();
+        itemRenderer.render(stack, TransformType.GUI, false, new PoseStack(), ignored -> buffers.getBuffer(GRAY_ITEMS),
+                LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, model);
+        buffers.endBatch(GRAY_ITEMS);
+        RenderSystem.enableDepthTest();
+        if (!model.usesBlockLight()) Lighting.setupFor3DItems();
+
+        matrices.popPose();
+        RenderSystem.applyModelViewMatrix();
     }
 
     private void materialTooltip(PoseStack pose, int index, int x, int y) {

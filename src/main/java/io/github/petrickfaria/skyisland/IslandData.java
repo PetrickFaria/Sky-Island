@@ -28,7 +28,7 @@ final class IslandData extends SavedData {
 
     enum Status {
         READY, CHECKING, BUILDING, WAITING_CHUNK, XP, DIRT, BRICKS, OCCUPIED, TERRITORY,
-        BUSY, MAX, DETACHED, LIMITS, PAUSED_BLOCK, PAUSED_BRICKS, MISSING_CORE;
+        BUSY, MAX, DETACHED, LIMITS, PAUSED_BLOCK, MISSING_CORE;
         String translation() { return "skyisland.status." + name().toLowerCase(java.util.Locale.ROOT); }
     }
 
@@ -66,8 +66,9 @@ final class IslandData extends SavedData {
     static final class Job {
         final int target;
         boolean ready, authorized;
-        int refillBricks;
-        int cursor, dirt, bricks, xp, quotedDirt, quotedBricks;
+        boolean legacyMaterials;
+        int cursor, dirt, bricks, xp;
+        long stageAt;
         ChunkPos ticket;
         long nextRetry;
         BitSet reusable = new BitSet();
@@ -237,8 +238,8 @@ final class IslandData extends SavedData {
         tag.putInt("dirt", job.dirt);
         tag.putInt("bricks", job.bricks);
         tag.putInt("xp", job.xp);
-        tag.putInt("quotedDirt", job.quotedDirt);
-        tag.putInt("quotedBricks", job.quotedBricks);
+        tag.putBoolean("fixedMaterials", !job.legacyMaterials);
+        tag.putLong("stageAt", job.stageAt);
         tag.putLongArray("reusable", job.reusable.toLongArray());
         tag.putLongArray("newRim", job.newRim.toLongArray());
         return tag;
@@ -267,8 +268,8 @@ final class IslandData extends SavedData {
                 job.dirt = saved.getInt("dirt");
                 job.bricks = saved.getInt("bricks");
                 job.xp = saved.getInt("xp");
-                job.quotedDirt = saved.getInt("quotedDirt");
-                job.quotedBricks = saved.getInt("quotedBricks");
+                job.legacyMaterials = !saved.getBoolean("fixedMaterials");
+                job.stageAt = saved.getLong("stageAt");
                 job.reusable = BitSet.valueOf(saved.getLongArray("reusable"));
                 job.newRim = BitSet.valueOf(saved.getLongArray("newRim"));
                 island.job = job;

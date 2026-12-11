@@ -29,11 +29,11 @@
   "skyisland.status.detached": "Ilha desvinculada",
   "skyisland.status.limits": "Fora dos limites do mundo",
   "skyisland.status.paused_block": "Pausada por um bloco na área de construção",
-  "skyisland.status.paused_bricks": "Pausada. Deposite mais Tijolos de Pedra",
   "skyisland.status.missing_core": "Pausada. Central da Ilha ausente",
   "skyisland.tooltip.xp_short": "Você precisa possuir pelo menos %s níveis de experiência.",
   "skyisland.material.required": "Necessário: %s",
   "skyisland.material.stored": "Armazenado: %s",
   "skyisland.material.remaining": "Restante: %s",
-  "skyisland.material.ready": "Pronto!"
+  "skyisland.material.ready": "Pronto!",
+  "skyisland.material.waiting": "Esperando Recurso..."
 }

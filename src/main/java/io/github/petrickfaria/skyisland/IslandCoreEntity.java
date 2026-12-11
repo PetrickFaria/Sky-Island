@@ -52,9 +52,6 @@ final class IslandCoreEntity extends BlockEntity implements MenuProvider {
     static Supply supply(IslandData.Island island, int slot) {
         var job = island.job;
         if (job != null && job.authorized) {
-            if (slot == 1 && job.refillBricks > 0) {
-                return new Supply(job.refillBricks, job.bricks);
-            }
             return new Supply(0, island.available(slot));
         }
         var cost = IslandConstruction.costs(island);
@@ -67,8 +64,7 @@ final class IslandCoreEntity extends BlockEntity implements MenuProvider {
         if (island == null) return 0;
         int count = Math.min(stack.getCount(), supply(island, slot).remaining());
         if (!simulate && count > 0) {
-            if (island.job != null && island.job.authorized) island.job.bricks += count;
-            else island.add(slot, count);
+            island.add(slot, count);
             changed();
         }
         return count;

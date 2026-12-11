@@ -1,6 +1,9 @@
 package io.github.petrickfaria.skyisland;
 
 import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import net.minecraft.core.BlockPos;
@@ -47,12 +50,13 @@ public final class IslandGameTests {
         check(test, menu.getCarried().getCount() == 4 && island.dirt == 64, "invalid dirt was consumed");
         player.getInventory().setItem(9, new ItemStack(Items.STONE_BRICKS, 64));
         menu.quickMoveStack(player, 2);
-        check(test, player.getInventory().getItem(9).isEmpty() && island.bricks == 64, "shift transfer failed");
+        check(test, player.getInventory().getItem(9).getCount() == 39 && island.bricks == 25,
+                "shift transfer failed to preserve the excess bricks");
         var automation = entity.getCapability(ForgeCapabilities.ITEM_HANDLER, Direction.UP).orElseThrow(AssertionError::new);
         ItemStack stone = new ItemStack(Items.STONE, 5);
         check(test, automation.insertItem(1, stone, false) == stone, "automation accepted an invalid item");
         automation.insertItem(1, new ItemStack(Items.STONE_BRICKS, 30), true);
-        check(test, island.bricks == 64, "simulation mutated stored resources");
+        check(test, island.bricks == 25, "simulation mutated stored resources");
         world.setBlockAndUpdate(pos.above(), Blocks.HOPPER.defaultBlockState());
         var hopper = (HopperBlockEntity) world.getBlockEntity(pos.above());
         hopper.setItem(0, new ItemStack(Items.DIRT, 2));
@@ -76,7 +80,7 @@ public final class IslandGameTests {
             menu.clickMenuButton(player, IslandMenu.WITHDRAW_DIRT);
             check(test, island.dirt == 2, "withdrawal consumed items with inventory full");
             var restored = IslandData.load(IslandData.get(world.getServer()).save(new net.minecraft.nbt.CompoundTag()));
-            check(test, restored.find(world, pos).xp == 5 && restored.find(world, pos).bricks == 64, "storage did not survive NBT round-trip");
+            check(test, restored.find(world, pos).xp == 5 && restored.find(world, pos).bricks == 25, "storage did not survive NBT round-trip");
         });
     }
 
@@ -102,12 +106,13 @@ public final class IslandGameTests {
                     check(test, world.getBlockState(pos.below(9)).is(Blocks.DIRT), "interior material incorrect");
                     check(test, world.getBlockState(rim).is(Blocks.STONE_BRICKS), "initial rim missing");
                     check(test, island.xp == 0 && island.dirt == 0 && island.bricks == 0, "initial cost incorrect");
-                    IslandConstruction.Costs before = IslandConstruction.costs(island);
+                    var before = IslandConstruction.costs(island);
+                    int originalRim = island.rim.cardinality();
                     world.removeBlock(modified, false);
                     world.setBlockAndUpdate(modified, Blocks.STONE_BRICKS.defaultBlockState());
-                    IslandConstruction.Costs after = IslandConstruction.costs(island);
-                    check(test, after.bricks() == before.bricks() + 1 && after.dirt() == before.dirt() - 1,
+                    check(test, island.rim.cardinality() == originalRim - 1,
                             "replacement identical to old rim retained ownership");
+                    check(test, before.equals(IslandConstruction.costs(island)), "rim ownership changed the price");
                     world.removeBlock(hole, false);
                     world.setBlockAndUpdate(pos.above(), Blocks.CHEST.defaultBlockState());
                     fund(island);
@@ -120,7 +125,7 @@ public final class IslandGameTests {
                     check(test, world.getBlockState(modified).is(Blocks.STONE_BRICKS), "player's replacement was destroyed");
                     check(test, world.getBlockState(hole).isAir(), "old excavation was filled");
                     check(test, world.getBlockState(pos.above()).is(Blocks.CHEST), "player's chest was overwritten");
-                    check(test, island.dirt == 0 && island.bricks == 0 && island.xp == 0, "rim recovery was incorrect");
+                    check(test, island.dirt == 0 && island.bricks == 0 && island.xp == 0, "old rim replacement added credits");
                     fund(island);
                     start(test, world, data, island);
                 })
@@ -371,6 +376,8 @@ public final class IslandGameTests {
         ServerLevel world = test.getLevel();
         BlockPos pos = test.absolutePos(new BlockPos(30, 18, 30));
         var island = core(world, pos);
+        island.level = 6;
+        island.linked = true;
         var entity = (IslandCoreEntity) world.getBlockEntity(pos);
         Player player = player(test, pos);
         Player other = player(test, pos);
@@ -479,6 +486,70 @@ public final class IslandGameTests {
                 .thenSucceed();
     }
 
+    @GameTest(template = AREA, batch = "timing", timeoutTicks = 850)
+    public static void stageDelayAndFixedCost(GameTestHelper test) {
+        ServerLevel world = test.getLevel();
+        BlockPos pos = test.absolutePos(new BlockPos(30, 18, 30));
+        var data = IslandData.get(world.getServer());
+        var island = core(world, pos);
+        island.level = 3;
+        island.linked = true;
+        island.dirt = 300;
+        island.bricks = 125;
+        island.xp = 8;
+        IslandConstruction.prepare(world, data, island);
+        Map<Integer, Long> started = new LinkedHashMap<>();
+        long[] deadline = {0};
+
+        test.startSequence()
+                .thenWaitUntil(() -> check(test, island.job != null && island.job.ready, "survey did not complete"))
+                .thenExecute(() -> {
+                    long now = world.getGameTime();
+                    check(test, IslandConstruction.request(world, data, island), "level four was not authorized");
+                    deadline[0] = now + 50;
+                    check(test, island.job.stageAt == deadline[0] && island.job.cursor == 0,
+                            "expansion was not scheduled 50 ticks after approval");
+                    check(test, island.dirt == 50 && island.bricks == 25 && island.xp == 0,
+                            "authorization did not debit exactly 250 dirt, 100 bricks and 8 XP");
+                    var restored = IslandData.load(data.save(new net.minecraft.nbt.CompoundTag())).find(world, pos);
+                    check(test, restored.job.stageAt == deadline[0] && restored.job.dirt == 250
+                            && restored.job.bricks == 100 && restored.job.xp == 8 && !restored.job.legacyMaterials,
+                            "the schedule or reservation was not persisted");
+                })
+                .thenWaitUntil(() -> {
+                    if (island.job != null) {
+                        var job = island.job;
+                        if (world.getGameTime() <= deadline[0]) {
+                            if (job.cursor != 0) throw new IllegalStateException("placed before the first scheduled tick");
+                        }
+                        if (job.cursor > 0) {
+                            List<IslandShape.Cell> plan = IslandShape.plan(job.target);
+                            int diameter = plan.get(job.cursor - 1).diameter();
+                            if (job.cursor < plan.size() && plan.get(job.cursor).diameter() == diameter) {
+                                started.putIfAbsent(diameter, job.stageAt);
+                            }
+                        }
+                    }
+                    check(test, island.level == 4, "level four did not finish");
+                })
+                .thenExecute(() -> {
+                    check(test, List.copyOf(started.keySet()).equals(List.of(36, 37, 38, 39, 40)),
+                            "wrong intermediate dimensions: " + started);
+                    for (int diameter = 36; diameter <= 40; diameter++) {
+                        check(test, started.get(diameter) == deadline[0] + 50L * (diameter - 36),
+                                "wrong interval at width " + diameter + ": " + started);
+                    }
+                    check(test, island.dirt == 50 && island.bricks == 25 && island.xp == 0,
+                            "construction consumed more than its quote or credited the old rim");
+                    check(test, world.getBlockState(pos.offset(-20, -10, 0)).is(Blocks.STONE_BRICKS)
+                            && world.getBlockState(pos.offset(-20, 0, 0)).is(Blocks.STONE_BRICKS),
+                            "construction stopped when its physical blocks exceeded the fixed price");
+                    var next = IslandConstruction.costs(island);
+                    check(test, next.dirt() == 300 && next.bricks() == 125, "next-tier cap did not update");
+                })
+                .thenSucceed();
+    }
+
     private static void start(GameTestHelper test, ServerLevel world, IslandData data, IslandData.Island island) {
         IslandConstruction.prepare(world, data, island);
         var job = island.job;
@@ -489,15 +560,16 @@ public final class IslandGameTests {
 
     private static void observe(GameTestHelper test, ServerLevel world, IslandData.Island island, int target,
                                 BlockPos rim, Set<Integer> widths) {
-        if (island.job != null && island.job.authorized) {
+        if (island.job != null && island.job.authorized && island.job.cursor > 0) {
             var plan = IslandShape.plan(target);
+            widths.add(plan.get(island.job.cursor - 1).diameter());
             var cell = plan.get(Math.min(island.job.cursor, plan.size() - 1));
-            widths.add(cell.diameter());
             if ((cell.material() == IslandShape.Material.DIRT || cell.material() == IslandShape.Material.BRICKS)
                     && !world.getBlockState(rim).is(Blocks.STONE_BRICKS)) {
                 throw new IllegalStateException("old rim changed during horizontal growth");
             }
         }
+        if (island.level == target) widths.add(IslandShape.diameter(target));
         check(test, island.level == target, "expansion incomplete");
     }
 

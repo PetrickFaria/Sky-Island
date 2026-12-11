@@ -29,11 +29,11 @@
   "skyisland.status.detached": "Island is unlinked",
   "skyisland.status.limits": "Outside the world limits",
   "skyisland.status.paused_block": "Paused: a block obstructs construction",
-  "skyisland.status.paused_bricks": "Paused: deposit more Stone Bricks",
   "skyisland.status.missing_core": "Paused: Island Core missing",
   "skyisland.tooltip.xp_short": "You need at least %s experience levels.",
   "skyisland.material.required": "Required: %s",
   "skyisland.material.stored": "Stored: %s",
   "skyisland.material.remaining": "Remaining: %s",
-  "skyisland.material.ready": "Ready!"
+  "skyisland.material.ready": "Ready!",
+  "skyisland.material.waiting": "Waiting for Materials..."
 }

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.2
+
+- Custos fixos de terra e tijolos de pedra por nível, com saldo e reservas anteriores preservados.
+- Modelos tridimensionais, estados independentes dos depósitos e barra de XP com os gráficos da HUD Vanilla.
+- Expansões com 50 ticks entre etapas, respeitando os limites de construção e retomando conforme o progresso salvo.
+- Texturas em pixel art de 64 × 64 para a Central e seu item.
+- Central inicial em (0, 99, 0) em novos mundos Sky Island, com o spawn e as camadas inferiores ajustados.
+
 ## 1.0.1
 
 - Coleta integral de XP em uma ação do servidor. Saldos parciais antigos completam o custo de uma só vez.

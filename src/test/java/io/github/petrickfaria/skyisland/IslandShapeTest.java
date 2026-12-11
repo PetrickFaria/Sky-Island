@@ -139,4 +139,22 @@ class IslandShapeTest {
         assertEquals(0, new IslandCoreEntity.Supply(50_000, Integer.MAX_VALUE).remaining());
     }
 
+    @Test
+    void economicCostIsFixedForAllTargets() {
+        assertEquals(new IslandCosts(100, 25), IslandCosts.forTarget(1));
+        assertEquals(new IslandCosts(150, 50), IslandCosts.forTarget(2));
+        assertEquals(new IslandCosts(200, 75), IslandCosts.forTarget(3));
+        assertEquals(new IslandCosts(250, 100), IslandCosts.forTarget(4));
+        assertEquals(new IslandCosts(3350, 1650), IslandCosts.forTarget(66));
+        assertEquals(new IslandCosts(0, 0), IslandCosts.forTarget(67));
+
+        for (int level = 2; level <= 66; level++) {
+            var previous = IslandCosts.forTarget(level - 1);
+            var current = IslandCosts.forTarget(level);
+            assertEquals(50, current.dirt() - previous.dirt());
+            assertEquals(25, current.bricks() - previous.bricks());
+        }
+        assertTrue(IslandShape.plan(4).stream().filter(cell -> cell.material() == IslandShape.Material.DIRT).count() > 250);
+    }
+
 }

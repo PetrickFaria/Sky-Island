@@ -69,11 +69,15 @@ def nbt_island(record):
     for key in ("level", "dirt", "bricks", "xp"):
         tags[key] = (3, struct.pack(">i", record[key]))
     if job := record.get("job"):
-        tags["job"] = (10, nbt_compound({key: (3, struct.pack(">i", value)) for key, value in job.items()}))
+        fields = {}
+        for key, value in job.items():
+            kind, fmt = {"fixedMaterials": (1, ">b"), "stageAt": (4, ">q")}.get(key, (3, ">i"))
+            fields[key] = (kind, struct.pack(fmt, value))
+        tags["job"] = (10, nbt_compound(fields))
     return nbt_compound(tags)
 
 
-def fixture(path, starter, data_version):
+def fixture(path, starter, data_version, stage_at):
     # Write an already authorized level-one job at an independent center.
     # The obstacle is added after authorization to exercise persisted pause/resume.
     building = {
@@ -88,7 +92,14 @@ def fixture(path, starter, data_version):
         "id": [3721, 21354, 4920, 6568], "linked": 0, "rim": [],
         "level": 0, "dirt": 40001, "bricks": 35002, "xp": 3,
     }
-    islands = (starter, building, legacy)
+    timed = {
+        "dimension": "minecraft:overworld", "center": (112 << 38) | 110,
+        "id": [1112, 8131, 2757, 7504], "linked": 1, "rim": [],
+        "level": 1, "dirt": 9, "bricks": 10, "xp": 0,
+        "job": {"target": 2, "cursor": 0, "dirt": 150, "bricks": 50, "xp": 6,
+                "fixedMaterials": 1, "stageAt": stage_at},
+    }
+    islands = (starter, building, legacy, timed)
     mod_data = nbt_compound({
         "starterCreated": (1, b"\1"),
         "islands": (9, struct.pack(">Bi", 10, len(islands)) + b"".join(map(nbt_island, islands))),
@@ -152,6 +163,27 @@ class Server:
         self.process.stdin.write(command + "\n")
         self.process.stdin.flush()
 
+    def await_block(self, coordinates, block, timeout=80):
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            self.send(f"execute if block {coordinates} {block} run say SKY_TARGET_PRESENT")
+            self.send("say SKY_TARGET_CHECKED")
+            observed = False
+
+            def collect(line):
+                nonlocal observed
+                if "[Server] SKY_TARGET_PRESENT" in line:
+                    observed = True
+                return "[Server] SKY_TARGET_CHECKED" in line
+
+            self.wait_for(collect, "scheduled expansion check", timeout=30)
+            if observed:
+                # Let the remaining cells of the final ring finish before saving.
+                time.sleep(2)
+                return
+            time.sleep(1)
+        raise RuntimeError(f"Timed out waiting for {block} at {coordinates}")
+
     def assertions(self, checks):
         for label, condition in checks.items():
             self.send(f"execute {condition} run say SKY_ASSERT_{label}")
@@ -184,16 +216,17 @@ def run(directory, world):
     with Server(directory, world) as server:
         server.wait_for(lambda line: 'Done (' in line and 'For help, type "help"' in line, "server startup")
         checks = {
-            "linked_starter": "if block 0 100 0 skyisland:island_core[locked=true]",
-            "starter_surface": "if block 1 100 0 minecraft:dirt",
-            "starter_rim": "if block 12 100 0 minecraft:stone_bricks",
-            "starter_circle_corner": "if block 12 100 12 minecraft:air",
-            "base": "if block 0 90 0 minecraft:stone_bricks",
-            "air_50": at_layers("air", 40, 89),
-            "water_25": at_layers("water", 15, 39),
-            "dirt_15": at_layers("dirt", 0, 14),
-            "bedrock": "if block 0 -1 0 minecraft:bedrock",
-            "ocean_extends_horizontally": "if block 40 39 40 minecraft:water if block -40 15 -40 minecraft:water",
+            "linked_starter": "if block 0 99 0 skyisland:island_core[locked=true]",
+            "starter_surface": "if block 1 99 0 minecraft:dirt",
+            "starter_rim": "if block 12 99 0 minecraft:stone_bricks",
+            "starter_circle_corner": "if block 12 99 12 minecraft:air",
+            "base": "if block 0 89 0 minecraft:stone_bricks",
+            "nine_interior_layers": at_layers("dirt", 90, 98),
+            "air_50": at_layers("air", 39, 88),
+            "water_25": at_layers("water", 14, 38),
+            "dirt_15": at_layers("dirt", -1, 13),
+            "bedrock": "if block 0 -2 0 minecraft:bedrock",
+            "ocean_extends_horizontally": "if block 40 38 40 minecraft:water if block -40 14 -40 minecraft:water",
             "nether_dimension": "in minecraft:the_nether if block 0 0 0 minecraft:bedrock",
             "end_dimension": "in minecraft:the_end if block 0 255 0 minecraft:air",
         }
@@ -205,14 +238,15 @@ def run(directory, world):
         server.wait_for(lambda line: "[Server] SKY_WAIT_CHUNKS" in line, "queued chunks")
         time.sleep(4)
         total += server.assertions(checks)
-        server.send("setblock 2 100 0 minecraft:air")
+        server.send("setblock 2 99 0 minecraft:air")
         server.send("setblock 56 110 0 skyisland:island_core[locked=true]")
         server.send("setblock 56 100 0 minecraft:chest")
         server.send("setblock 88 110 0 skyisland:island_core")
+        server.send("setblock 112 110 0 skyisland:island_core[locked=true]")
         server.send("save-all flush")
         server.wait_for(lambda line: "Saved the game" in line, "world save")
     level = read_nbt(directory / world / "level.dat")["Data"]
-    assert (level["SpawnX"], level["SpawnY"], level["SpawnZ"]) == (1, 101, 0)
+    assert (level["SpawnX"], level["SpawnY"], level["SpawnZ"]) == (1, 100, 0)
     print("PASS registered_safe_spawn", flush=True)
     data_path = directory / world / "data" / "skyisland.dat"
     saved = read_nbt(data_path)
@@ -222,19 +256,24 @@ def run(directory, world):
     assert starter["dirt"] == starter["bricks"] == starter["xp"] == 0
     print("PASS free_level_one_with_empty_storage", flush=True)
     total += 2
-    fixture(data_path, starter, saved["DataVersion"])
+    stage_at = level["Time"] + 250
+    fixture(data_path, starter, saved["DataVersion"], stage_at)
     with Server(directory, world) as server:
         server.wait_for(lambda line: 'Done (' in line and 'For help, type "help"' in line, "server restart")
         total += server.assertions({
-            "starter_not_regenerated": "if block 2 100 0 minecraft:air",
-            "starter_remains_linked": "if block 0 100 0 skyisland:island_core[locked=true]",
+            "starter_not_regenerated": "if block 2 99 0 minecraft:air",
+            "starter_remains_linked": "if block 0 99 0 skyisland:island_core[locked=true]",
         })
         time.sleep(4)
         total += server.assertions({
             "partially_built_base": "if block 44 100 0 minecraft:stone_bricks",
             "new_obstruction_preserved": "if block 56 100 0 minecraft:chest",
         })
-    _, paused, legacy = read_nbt(data_path)["data"]["islands"]
+    _, paused, legacy, timed = read_nbt(data_path)["data"]["islands"]
+    assert timed["job"]["stageAt"] == stage_at and timed["job"]["cursor"] == 0
+    assert (timed["job"]["dirt"], timed["job"]["bricks"], timed["job"]["xp"]) == (150, 50, 6)
+    print("PASS scheduled_stage_and_fixed_reservation_saved", flush=True)
+    total += 1
     assert (legacy["dirt"], legacy["bricks"], legacy["xp"]) == (40001, 35002, 3)
     job = paused["job"]
     assert paused["level"] == 0 and 0 < job["cursor"] < 5378 and job["xp"] == 5
@@ -249,7 +288,12 @@ def run(directory, world):
             "resumed_base": "if block 56 100 0 minecraft:stone_bricks",
             "resumed_rim": "if block 68 110 0 minecraft:stone_bricks",
         })
-    _, resumed, legacy = read_nbt(data_path)["data"]["islands"]
+        server.await_block("97 110 0", "minecraft:stone_bricks")
+    _, resumed, legacy, timed = read_nbt(data_path)["data"]["islands"]
+    assert timed["level"] == 2 and "job" not in timed
+    assert (timed["dirt"], timed["bricks"], timed["xp"]) == (9, 10, 0)
+    print("PASS scheduled_expansion_finished_without_another_charge", flush=True)
+    total += 1
     assert (legacy["dirt"], legacy["bricks"], legacy["xp"]) == (40001, 35002, 3)
     print("PASS legacy_material_surplus_and_partial_xp_survive_restarts", flush=True)
     total += 1
