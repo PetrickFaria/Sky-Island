@@ -1,0 +1,335 @@
+package io.github.petrickfaria.skyisland;
+
+import java.util.HashSet;
+import java.util.Set;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.Explosion;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.HopperBlockEntity;
+import net.minecraft.world.level.material.PushReaction;
+import net.minecraft.world.phys.AABB;
+import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.common.capabilities.ForgeCapabilities;
+import net.minecraftforge.event.level.BlockEvent;
+import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.PrefixGameTestTemplate;
+
+@GameTestHolder(SkyIsland.ID)
+@PrefixGameTestTemplate(false)
+public final class IslandGameTests {
+    private static final String AREA = "test_area";
+
+    private IslandGameTests() {}
+
+    @GameTest(template = AREA, timeoutTicks = 160)
+    public static void storageAndVanillaLevels(GameTestHelper test) {
+        ServerLevel world = test.getLevel();
+        BlockPos pos = test.absolutePos(new BlockPos(29, 18, 29));
+        var island = core(world, pos);
+        var entity = (IslandCoreEntity) world.getBlockEntity(pos);
+        Player player = player(test, pos);
+        var menu = new IslandMenu(1, player.getInventory(), pos, entity);
+        menu.setCarried(new ItemStack(Items.DIRT, 64));
+        menu.clicked(0, 0, ClickType.PICKUP, player);
+        check(test, menu.getCarried().isEmpty() && island.dirt == 64, "manual deposit failed");
+        menu.setCarried(new ItemStack(Items.COARSE_DIRT, 4));
+        menu.clicked(0, 0, ClickType.PICKUP, player);
+        check(test, menu.getCarried().getCount() == 4 && island.dirt == 64, "invalid dirt was consumed");
+        player.getInventory().setItem(9, new ItemStack(Items.STONE_BRICKS, 64));
+        menu.quickMoveStack(player, 2);
+        check(test, player.getInventory().getItem(9).isEmpty() && island.bricks == 64, "shift transfer failed");
+        var automation = entity.getCapability(ForgeCapabilities.ITEM_HANDLER, Direction.UP).orElseThrow(AssertionError::new);
+        ItemStack stone = new ItemStack(Items.STONE, 5);
+        check(test, automation.insertItem(1, stone, false) == stone, "automation accepted an invalid item");
+        automation.insertItem(1, new ItemStack(Items.STONE_BRICKS, 30), true);
+        check(test, island.bricks == 64, "simulation mutated stored resources");
+        world.setBlockAndUpdate(pos.above(), Blocks.HOPPER.defaultBlockState());
+        var hopper = (HopperBlockEntity) world.getBlockEntity(pos.above());
+        hopper.setItem(0, new ItemStack(Items.DIRT, 2));
+
+        player.experienceLevel = 15;
+        player.experienceProgress = 0.43f;
+        int xpPerLevel = player.getXpNeededForNextLevel();
+        check(test, xpPerLevel == 37, "Vanilla level curve changed");
+        menu.clickMenuButton(player, -1);
+        check(test, island.xp == 0 && player.experienceLevel == 15, "invalid action moved XP");
+        menu.clickMenuButton(player, IslandMenu.XP_ONE);
+        check(test, island.xp == 1 && player.experienceLevel == 14, "single deposit failed");
+        menu.clickMenuButton(player, IslandMenu.XP_SHIFT);
+        menu.clickMenuButton(player, IslandMenu.XP_SHIFT);
+        check(test, island.xp == 5 && player.experienceLevel == 10 && player.experienceProgress == 0.43f,
+                "bulk deposit was incorrect or changed fractional XP");
+        test.succeedWhen(() -> {
+            check(test, island.dirt == 66, "hopper did not transfer both items");
+            check(test, hopper.isEmpty(), "hopper retained transferred items");
+            menu.clickMenuButton(player, IslandMenu.WITHDRAW_DIRT);
+            check(test, island.dirt == 2 && player.getInventory().getItem(0).getCount() == 64, "withdrawal lost items");
+            player.getInventory().clearContent();
+            for (int i = 0; i < 36; i++) player.getInventory().setItem(i, new ItemStack(Items.STONE, 64));
+            menu.clickMenuButton(player, IslandMenu.WITHDRAW_DIRT);
+            check(test, island.dirt == 2, "withdrawal consumed items with inventory full");
+            var restored = IslandData.load(IslandData.get(world.getServer()).save(new net.minecraft.nbt.CompoundTag()));
+            check(test, restored.find(world, pos).xp == 5 && restored.find(world, pos).bricks == 64, "storage did not survive NBT round-trip");
+        });
+    }
+
+    @GameTest(template = AREA, batch = "progression", timeoutTicks = 1200)
+    public static void progressiveConstructionAndEdits(GameTestHelper test) {
+        ServerLevel world = test.getLevel();
+        BlockPos pos = test.absolutePos(new BlockPos(30, 18, 30));
+        IslandData data = IslandData.get(world.getServer());
+        var island = core(world, pos);
+        IslandConstruction.request(world, data, island);
+        check(test, island.status == IslandData.Status.XP, "activation without XP allowed");
+        fund(island);
+        IslandConstruction.request(world, data, island);
+        BlockPos rim = pos.offset(12, 0, 0);
+        BlockPos modified = pos.offset(-12, 0, 0);
+        BlockPos hole = pos.offset(1, -3, 0);
+        Set<Integer> widths = new HashSet<>();
+        Set<Integer> secondWidths = new HashSet<>();
+        test.startSequence()
+                .thenWaitUntil(() -> check(test, island.level == 1, "initial build incomplete"))
+                .thenExecute(() -> {
+                    check(test, world.getBlockState(pos.below(10)).is(Blocks.STONE_BRICKS), "base material incorrect");
+                    check(test, world.getBlockState(pos.below(9)).is(Blocks.DIRT), "interior material incorrect");
+                    check(test, world.getBlockState(rim).is(Blocks.STONE_BRICKS), "initial rim missing");
+                    check(test, island.xp == 0 && island.dirt == 0 && island.bricks == 0, "initial cost incorrect");
+                    IslandConstruction.Costs before = IslandConstruction.costs(island);
+                    world.removeBlock(modified, false);
+                    world.setBlockAndUpdate(modified, Blocks.STONE_BRICKS.defaultBlockState());
+                    IslandConstruction.Costs after = IslandConstruction.costs(island);
+                    check(test, after.bricks() == before.bricks() + 1 && after.dirt() == before.dirt() - 1,
+                            "replacement identical to old rim retained ownership");
+                    world.removeBlock(hole, false);
+                    world.setBlockAndUpdate(pos.above(), Blocks.CHEST.defaultBlockState());
+                    fund(island);
+                    IslandConstruction.request(world, data, island);
+                })
+                .thenWaitUntil(() -> observe(test, world, island, 2, rim, widths))
+                .thenExecute(() -> {
+                    check(test, widths.containsAll(Set.of(26, 27, 28, 29, 30)), "skipped intermediate widths");
+                    check(test, world.getBlockState(rim).is(Blocks.DIRT), "old original rim was not replaced");
+                    check(test, world.getBlockState(modified).is(Blocks.STONE_BRICKS), "player's replacement was destroyed");
+                    check(test, world.getBlockState(hole).isAir(), "old excavation was filled");
+                    check(test, world.getBlockState(pos.above()).is(Blocks.CHEST), "player's chest was overwritten");
+                    check(test, island.dirt == 0 && island.bricks == 0 && island.xp == 0, "rim recovery was incorrect");
+                    fund(island);
+                    IslandConstruction.request(world, data, island);
+                })
+                .thenWaitUntil(() -> observe(test, world, island, 3, pos.offset(-15, 0, 0), secondWidths))
+                .thenExecute(() -> {
+                    check(test, secondWidths.containsAll(Set.of(31, 32, 33, 34, 35)), "second expansion skipped widths");
+                    check(test, world.getBlockState(pos.offset(17, 0, 0)).is(Blocks.STONE_BRICKS), "new rim missing");
+                })
+                .thenSucceed();
+    }
+
+    @GameTest(template = AREA, batch = "territory", timeoutTicks = 1000)
+    public static void concurrentReservationsAndOccupiedSpace(GameTestHelper test) {
+        ServerLevel world = test.getLevel();
+        IslandData data = IslandData.get(world.getServer());
+        BlockPos first = test.absolutePos(new BlockPos(16, 18, 30));
+        BlockPos second = first.east(28).above(4);
+        var a = core(world, first);
+        var b = core(world, second);
+        fund(a);
+        fund(b);
+        BlockPos obstruction = first.below(5);
+        world.setBlockAndUpdate(obstruction, Blocks.CHEST.defaultBlockState());
+        IslandConstruction.request(world, data, a);
+        IslandConstruction.request(world, data, b);
+        test.startSequence()
+                .thenWaitUntil(() -> check(test, a.status == IslandData.Status.OCCUPIED, "obstruction was not detected"))
+                .thenExecute(() -> {
+                    check(test, a.xp == 5 && a.job == null && a.dirt == IslandConstruction.costs(a).dirt(),
+                            "blocked activation consumed resources");
+                    check(test, world.getBlockState(obstruction).is(Blocks.CHEST), "obstruction was destroyed");
+                    world.removeBlock(obstruction, false);
+                    IslandConstruction.request(world, data, a);
+                })
+                .thenWaitUntil(() -> check(test, a.level == 1 && b.level == 1, "independent jobs did not finish: " + a.status + " / " + b.status))
+                .thenExecute(() -> {
+                    fund(a);
+                    fund(b);
+                    IslandConstruction.request(world, data, a);
+                    IslandConstruction.request(world, data, b);
+                })
+                .thenWaitUntil(() -> check(test, a.level + b.level == 3, "conflicting jobs made wrong progress"))
+                .thenExecute(() -> {
+                    var loser = a.level == 1 ? a : b;
+                    check(test, loser.job == null && loser.status == IslandData.Status.TERRITORY
+                            && loser.xp == 6 && loser.bricks == IslandConstruction.costs(loser).bricks(),
+                            "conflicting job consumed resources or obtained reservation");
+                    var restored = IslandData.load(data.save(new net.minecraft.nbt.CompoundTag()));
+                    var persisted = restored.find(world, loser.address.core());
+                    check(test, restored.conflicts(persisted, 2), "territory did not survive serialization");
+                    ServerLevel nether = world.getServer().getLevel(net.minecraft.world.level.Level.NETHER);
+                    if (nether != null) {
+                        var other = restored.ensure(nether, first);
+                        check(test, !restored.conflicts(other, 2), "territory crossed dimensions");
+                    }
+                })
+                .thenSucceed();
+    }
+
+    @GameTest(template = AREA, batch = "linking", timeoutTicks = 350)
+    public static void protectionAndSingleUseVault(GameTestHelper test) {
+        ServerLevel world = test.getLevel();
+        IslandData data = IslandData.get(world.getServer());
+        BlockPos pos = test.absolutePos(new BlockPos(30, 18, 30));
+        BlockPos plain = pos.east(3).above();
+        core(world, plain);
+        world.destroyBlock(plain, false);
+        check(test, world.isEmptyBlock(plain) && data.find(world, plain) == null, "new Core cannot be removed");
+        var island = core(world, pos);
+        fund(island);
+        IslandConstruction.request(world, data, island);
+        Player player = player(test, pos);
+        test.startSequence()
+                .thenWaitUntil(() -> check(test, island.level == 1, "island was not activated"))
+                .thenExecute(() -> {
+                    var protection = new BlockEvent.BreakEvent(world, pos, world.getBlockState(pos), player);
+                    check(test, MinecraftForge.EVENT_BUS.post(protection), "Forge break event was not canceled");
+                    check(test, world.getBlockState(pos).getPistonPushReaction() == PushReaction.BLOCK, "piston could move the Core");
+                    world.explode(null, pos.getX() + 0.5, pos.getY() + 1.5, pos.getZ() + 0.5, 2, Explosion.BlockInteraction.DESTROY);
+                    check(test, world.getBlockState(pos).is(SkyIsland.CORE.get()), "explosion destroyed linked Core");
+                    var menu = new IslandMenu(1, player.getInventory(), pos, (IslandCoreEntity) world.getBlockEntity(pos));
+                    island.dirt = 250;
+                    island.xp = 3;
+                    check(test, menu.clickMenuButton(player, IslandMenu.DETACH), "unlink was rejected");
+                    check(test, world.destroyBlock(pos, true), "unlinked Core was not breakable");
+                    var drops = world.getEntitiesOfClass(ItemEntity.class, new AABB(pos).inflate(2),
+                            drop -> drop.getItem().is(SkyIsland.CORE_ITEM.get()));
+                    check(test, drops.size() == 1 && drops.get(0).getItem().getTag().hasUUID(IslandData.TOKEN),
+                            "incorrect number or type of stored resource drops");
+                    ItemStack stored = drops.get(0).getItem().copy();
+                    core(world, pos);
+                    ((IslandCoreBlock) SkyIsland.CORE.get()).setPlacedBy(world, pos, world.getBlockState(pos), player, stored);
+                    check(test, island.dirt == 250 && island.xp == 3, "vault claim lost resources");
+                    var replacement = new IslandMenu(2, player.getInventory(), pos, (IslandCoreEntity) world.getBlockEntity(pos));
+                    check(test, replacement.clickMenuButton(player, IslandMenu.RELINK) && island.level == 1,
+                            "relink did not recover level");
+                    check(test, !replacement.clickMenuButton(player, IslandMenu.RELINK), "duplicate relink allowed");
+                    BlockPos copy = pos.above(2);
+                    var second = core(world, copy);
+                    ((IslandCoreBlock) SkyIsland.CORE.get()).setPlacedBy(world, copy, world.getBlockState(copy), player, stored);
+                    check(test, second.dirt == 0 && second.xp == 0 && second.level == 0, "copied token duplicated resources or level");
+                })
+                .thenSucceed();
+    }
+
+    @GameTest(template = AREA, batch = "resume", timeoutTicks = 550)
+    public static void pausePersistAndResume(GameTestHelper test) {
+        ServerLevel world = test.getLevel();
+        IslandData data = IslandData.get(world.getServer());
+        BlockPos pos = test.absolutePos(new BlockPos(30, 18, 30));
+        var island = core(world, pos);
+        fund(island);
+        IslandConstruction.request(world, data, island);
+        var plan = IslandShape.plan(1);
+        var late = plan.get(plan.size() - 15);
+        BlockPos stop = pos.offset(late.x(), late.y(), late.z());
+        test.startSequence()
+                .thenWaitUntil(() -> check(test, island.job != null && island.job.authorized, "never authorized"))
+                .thenExecute(() -> world.setBlockAndUpdate(stop, Blocks.CHEST.defaultBlockState()))
+                .thenWaitUntil(() -> check(test, island.status == IslandData.Status.PAUSED_BLOCK, "did not pause at new obstruction"))
+                .thenExecute(() -> {
+                    check(test, island.level == 0 && island.job.cursor > 0 && island.xp == 0,
+                            "paused job advanced level or lost progress");
+                    var saved = IslandData.load(data.save(new net.minecraft.nbt.CompoundTag()));
+                    var persisted = saved.find(world, pos);
+                    check(test, persisted.job.cursor == island.job.cursor && persisted.job.bricks == island.job.bricks
+                            && persisted.job.dirt == island.job.dirt && persisted.job.xp == 5 && persisted.territory() == 25,
+                            "resumption state was not serialized");
+                    world.getDataStorage().set("skyisland", saved);
+                    world.removeBlock(stop, false);
+                })
+                .thenWaitUntil(() -> {
+                    var resumed = IslandData.get(world.getServer()).find(world, pos);
+                    check(test, resumed.level == 1 && resumed.dirt == 0 && resumed.bricks == 0 && resumed.xp == 0,
+                            "saved job did not finish with exactly one charge");
+                })
+                .thenSucceed();
+    }
+
+    @GameTest(template = AREA, batch = "endgame", timeoutTicks = 3600)
+    public static void finalExpansionLoadsTerrainAndStopsAtMaximum(GameTestHelper test) {
+        ServerLevel world = test.getLevel();
+        IslandData data = IslandData.get(world.getServer());
+        BlockPos pos = new BlockPos(1600, 100, 1600);
+        var island = core(world, pos);
+        // The old disk is intentionally excavated. Never regenerate that area.
+        island.level = 65;
+        island.linked = true;
+        IslandCoreBlock.setLocked(world, pos, true);
+        fund(island);
+        IslandConstruction.request(world, data, island);
+        boolean[] sawUnloaded = {false};
+        boolean[] sawPartial = {false};
+        test.startSequence()
+                .thenWaitUntil(() -> {
+                    sawUnloaded[0] |= island.status == IslandData.Status.WAITING_CHUNK;
+                    sawPartial[0] |= island.job != null && island.job.authorized
+                            && island.job.cursor > 0 && island.level == 65;
+                    check(test, island.level == 66, "large expansion incomplete: " + island.status);
+                })
+                .thenExecute(() -> {
+                    check(test, sawUnloaded[0] && sawPartial[0], "large build was not batched or did not acquire chunks");
+                    check(test, world.getBlockState(pos.offset(-175, -10, 0)).is(Blocks.STONE_BRICKS), "missing maximum base edge");
+                    check(test, world.getBlockState(pos.offset(174, 0, 0)).is(Blocks.STONE_BRICKS), "missing maximum surface edge");
+                    check(test, world.getBlockState(pos.offset(174, -2, 0)).is(Blocks.DIRT), "wrong maximum wall material");
+                    check(test, world.getBlockState(pos.below()).isAir(), "old interior was rebuilt");
+                    IslandConstruction.request(world, data, island);
+                    check(test, island.job == null && island.status == IslandData.Status.MAX
+                            && island.xp == 0 && island.dirt == 0 && island.bricks == 0, "operation above level 66 was accepted");
+                })
+                .thenSucceed();
+    }
+
+    private static void observe(GameTestHelper test, ServerLevel world, IslandData.Island island, int target,
+                                BlockPos rim, Set<Integer> widths) {
+        if (island.job != null && island.job.authorized) {
+            var plan = IslandShape.plan(target);
+            var cell = plan.get(Math.min(island.job.cursor, plan.size() - 1));
+            widths.add(cell.diameter());
+            if ((cell.material() == IslandShape.Material.DIRT || cell.material() == IslandShape.Material.BRICKS)
+                    && !world.getBlockState(rim).is(Blocks.STONE_BRICKS)) {
+                throw new IllegalStateException("old rim changed during horizontal growth");
+            }
+        }
+        check(test, island.level == target, "expansion incomplete");
+    }
+
+    private static Player player(GameTestHelper test, BlockPos pos) {
+        Player player = test.makeMockPlayer();
+        player.setPos(pos.getX() + 0.5, pos.getY() + 1, pos.getZ() + 0.5);
+        return player;
+    }
+
+    private static IslandData.Island core(ServerLevel world, BlockPos pos) {
+        world.setBlockAndUpdate(pos, SkyIsland.CORE.get().defaultBlockState());
+        return IslandData.get(world.getServer()).ensure(world, pos);
+    }
+
+    private static void fund(IslandData.Island island) {
+        var costs = IslandConstruction.costs(island);
+        island.dirt = costs.dirt();
+        island.bricks = costs.bricks();
+        island.xp = IslandShape.xp(island.next());
+    }
+
+    private static void check(GameTestHelper test, boolean condition, String message) {
+        if (!condition) test.fail(message);
+    }
+}

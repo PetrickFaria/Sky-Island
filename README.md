@@ -1,0 +1,43 @@
+# Sky Island
+
+Mod para Minecraft Java Edition 1.19.2 com Forge 43.5.0 e Java 17. A Central da Ilha constrói ilhas cilíndricas de 11 camadas e amplia seu diâmetro de 25 a 350 blocos em 66 níveis. A interface está disponível em português brasileiro e inglês americano.
+
+## Instalação
+
+Coloque `Sky-Island-1.0.0.jar` na pasta `mods` de uma instância com Forge 43.5.0. Use o mesmo JAR no cliente e no servidor dedicado. Para atualizar o mod em um mundo em uso, faça uma cópia do mundo primeiro.
+
+## Central da Ilha
+
+- Fabrique a Central com quatro obsidianas nos cantos, dois tijolos de pedra acima e abaixo do centro, dois lingotes de ferro aos lados e um bloco de redstone no centro. Com comandos habilitados, `/give @s skyisland:island_core` também dá o bloco.
+- Posicione a Central onde a superfície deverá ficar. Deixe livres a área circular de 25 blocos de diâmetro e as dez camadas abaixo. A Central começará no nível 0.
+- Abra a interface com o botão direito. Insira terra e tijolos de pedra diretamente, com Shift ou por funis. Deposite um nível de XP por clique ou use Shift para completar o custo. A ativação custa cinco níveis de XP e a interface mostra o custo exato em materiais.
+- Clique em **Ativar Ilha** ou **Expandir Ilha**. A Central verifica o terreno e o território antes de cobrar. Durante a expansão a Central mantém a borda antiga até a etapa final e preserva os blocos e escavações da área antiga.
+- Para mover a Central, confirme **Desvincular** e quebre o bloco. O item que guarda os recursos contém uma referência de uso único ao armazenamento daquele mundo. Para voltar a gerenciar a ilha, coloque uma Central na coordenada original e pressione **Revincular**.
+
+## Mundo Sky Island
+
+Selecione **Sky Island** na opção de tipo de mundo na criação do mundo. O Minecraft registra o preset personalizado como experimental e exibe um aviso ao criar o mundo. Em servidor dedicado, use `level-type=skyisland:sky_island` em `server.properties` antes de criar um mundo novo. A Central inicial, em **(0, 100, 0)**, começa no nível 1 com os depósitos vazios. O oceano ocupa Y=15 a Y=39. O Nether e o End usam seus geradores Vanilla.
+
+## Desenvolvimento
+
+Use Java 17 e o Gradle Wrapper 8.8. Em Windows, use `gradlew.bat`.
+
+```sh
+./gradlew build
+./gradlew runGameTestServer
+./gradlew runClient
+```
+
+O JAR reobfuscado fica em `build/libs/`. Os testes JUnit cobrem custo, geometria e progressão. Os GameTests exercitam as operações em um servidor de teste do Forge. Para executar a verificação do JAR em um servidor dedicado já instalado, use uma instância descartável com o JAR em `mods/`, a EULA aceita e o preset configurado:
+
+```sh
+python3 scripts/smoke_server.py /caminho/para/servidor-forge --world conjunto-de-teste
+```
+
+O workflow de CI executa JUnit e GameTests e gera um artefato com o JAR, o SHA-256 e o commit. Publicar uma tag `v<versão>` executa as verificações antes de criar uma release.
+
+## Configuração
+
+As opções por mundo ficam em `serverconfig/skyisland-server.toml`. É possível ajustar as capacidades dos depósitos, a entrada por funis, a fila global, o intervalo e o orçamento de blocos e chunks. Reduzir uma capacidade limita novas inserções. Os recursos já depositados continuam disponíveis para retirada.
+
+A proteção usa os hooks do Forge para quebra, explosões e destruição por entidades. Comandos administrativos podem alterar blocos e a proteção de outros mods depende de respeitarem esses hooks. O mod registra a autoria da borda em SavedData e usa um Mixin restrito para detectar alterações físicas de tijolos em chunks carregados, inclusive substituições que passam pelo Minecraft e devolvem o mesmo tipo de bloco depois.
