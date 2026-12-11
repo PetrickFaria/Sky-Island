@@ -59,18 +59,47 @@ final class IslandConstruction {
         return new Costs(base.dirt + reclaim, base.bricks - reclaim);
     }
 
-    static void request(ServerLevel level, IslandData data, IslandData.Island island) {
-        if (island.job != null) return;
+    static void prepare(ServerLevel level, IslandData data, IslandData.Island island) {
+        var job = island.job;
+        if (job != null && !job.ready) return;
         Status state = requirements(level, data, island);
         if (state == Status.READY) {
-            long jobs = data.islands().stream().filter(other -> other.job != null).count();
-            if (jobs >= Settings.JOBS.get()) state = Status.BUSY;
-            else {
+            if (island.obstruction != null) {
+                var chunk = level.getChunkSource().getChunkNow(island.obstruction.getX() >> 4, island.obstruction.getZ() >> 4);
+                if (chunk != null && !chunk.getBlockState(island.obstruction).isAir()) {
+                    island.status = Status.OCCUPIED;
+                    return;
+                }
+                island.obstruction = null;
+            }
+            if (!hasBuildSlot(data)) state = Status.BUSY;
+            else if (job == null) {
                 data.beginCheck(island);
                 state = Status.CHECKING;
             }
+        } else if (job != null) {
+            cancelCheck(level, data, island);
         }
         island.status = state;
+    }
+
+    static boolean request(ServerLevel level, IslandData data, IslandData.Island island) {
+        prepare(level, data, island);
+        var job = island.job;
+        if (job == null || !job.ready || island.status != Status.READY) return false;
+        authorize(level, data, island, job);
+        return job.authorized;
+    }
+
+    private static boolean hasBuildSlot(IslandData data) {
+        return data.islands().stream().filter(other -> other.job != null && !other.job.ready).count()
+                < Settings.JOBS.get();
+    }
+
+    static void cancelCheck(ServerLevel level, IslandData data, IslandData.Island island) {
+        releaseTicket(level, island);
+        data.endCheck(island);
+        island.job = null;
     }
 
     private static Status requirements(ServerLevel world, IslandData data, IslandData.Island island) {
@@ -101,7 +130,7 @@ final class IslandConstruction {
         IslandData data = IslandData.get(server);
         var active = new ArrayList<IslandData.Island>();
         for (IslandData.Island island : data.islands()) {
-            if (island.job != null) active.add(island);
+            if (island.job != null && !island.job.ready) active.add(island);
         }
         if (active.isEmpty()) return;
         int budget = Settings.BLOCKS.get();
@@ -145,11 +174,18 @@ final class IslandConstruction {
                         data.setDirty();
                     }
                 } else if (!existing.isAir()) {
+                    island.obstruction = pos;
                     return blocked(data, island, Status.OCCUPIED, attempted, world);
                 }
             } else {
                 Status result = place(world, island, job, cell, pos, existing);
+                if (result == Status.PAUSED_BRICKS) {
+                    job.refillBricks = (int) plan.subList(job.cursor, plan.size()).stream()
+                            .filter(remaining -> remaining.material() == Material.BRICKS || remaining.material() == Material.NEW_RIM)
+                            .count();
+                }
                 if (result != Status.BUILDING) return blocked(data, island, result, attempted, world);
+                job.refillBricks = 0;
                 if (attempted == 1 && Settings.EFFECTS.get() && (world.getGameTime() & 3) == 0) {
                     world.sendParticles(ParticleTypes.END_ROD, pos.getX() + 0.5, pos.getY() + 0.8,
                             pos.getZ() + 0.5, 1, 0.1, 0.15, 0.1, 0);
@@ -160,7 +196,7 @@ final class IslandConstruction {
         }
         island.status = job.authorized ? Status.BUILDING : Status.CHECKING;
         if (job.cursor == plan.size() && available(world, island, center, requests)) {
-            if (!job.authorized) authorize(world, data, island, job);
+            if (!job.authorized) completeCheck(world, data, island, job);
             else finish(world, data, island, job);
         }
         return attempted;
@@ -189,17 +225,17 @@ final class IslandConstruction {
 
     private static int blocked(IslandData data, IslandData.Island island, Status status, int attempts, ServerLevel world) {
         island.status = status;
-        releaseTicket(world, island);
-        if (island.job.authorized) island.job.nextRetry = (long) world.getServer().getTickCount() + 20;
-        else {
-            data.endCheck(island);
-            island.job = null;
+        if (island.job.authorized) {
+            releaseTicket(world, island);
+            island.job.nextRetry = (long) world.getServer().getTickCount() + 20;
+        } else {
+            cancelCheck(world, data, island);
         }
         data.setDirty();
         return attempts;
     }
 
-    private static void authorize(ServerLevel world, IslandData data, IslandData.Island island, IslandData.Job job) {
+    private static void completeCheck(ServerLevel world, IslandData data, IslandData.Island island, IslandData.Job job) {
         job.reusable.and(island.rim);
         if (job.reusable.cardinality() != island.rim.cardinality()) {
             island.rim.and(job.reusable);
@@ -210,7 +246,14 @@ final class IslandConstruction {
             blocked(data, island, result, 0, world);
             return;
         }
+        releaseTicket(world, island);
+        job.ready = true;
+        island.status = Status.READY;
+    }
+
+    private static void authorize(ServerLevel world, IslandData data, IslandData.Island island, IslandData.Job job) {
         Costs cost = costs(island);
+        job.reusable.and(island.rim);
         job.xp = IslandShape.xp(job.target);
         job.quotedDirt = cost.dirt;
         job.quotedBricks = cost.bricks;
@@ -218,6 +261,7 @@ final class IslandConstruction {
         job.bricks = cost.bricks;
         job.cursor = 0;
         data.endCheck(island);
+        job.ready = false;
         job.authorized = true;
         island.xp -= job.xp;
         island.dirt -= job.dirt;

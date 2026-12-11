@@ -13,11 +13,7 @@
   "skyisland.label.level": "Level %s / %s",
   "skyisland.label.dimensions": "Size %s → %s",
   "skyisland.label.xp": "XP levels %s / %s",
-  "skyisland.label.dirt": "Dirt %s / %s",
-  "skyisland.label.bricks": "Stone Bricks %s / %s",
-  "skyisland.tooltip.xp": "Click for 1 level. Shift-click to fill the requirement.",
-  "skyisland.tooltip.dirt": "Accepts Dirt only",
-  "skyisland.tooltip.bricks": "Accepts Stone Bricks only",
+  "skyisland.tooltip.xp": "Collects %s experience levels.",
   "skyisland.tooltip.progress": "%s / %s positions · width %s",
   "skyisland.status.ready": "Ready",
   "skyisland.status.checking": "Checking available space…",
@@ -34,5 +30,10 @@
   "skyisland.status.limits": "Outside the world limits",
   "skyisland.status.paused_block": "Paused: a block obstructs construction",
   "skyisland.status.paused_bricks": "Paused: deposit more Stone Bricks",
-  "skyisland.status.missing_core": "Paused: Island Core missing"
+  "skyisland.status.missing_core": "Paused: Island Core missing",
+  "skyisland.tooltip.xp_short": "You need at least %s experience levels.",
+  "skyisland.material.required": "Required: %s",
+  "skyisland.material.stored": "Stored: %s",
+  "skyisland.material.remaining": "Remaining: %s",
+  "skyisland.material.ready": "Ready!"
 }

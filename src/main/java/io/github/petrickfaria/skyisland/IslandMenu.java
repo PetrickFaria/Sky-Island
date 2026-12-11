@@ -12,11 +12,13 @@ import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 
 final class IslandMenu extends AbstractContainerMenu {
-    static final int XP_ONE = 0, XP_SHIFT = 1, EXPAND = 2, DETACH = 3, RELINK = 4,
+    static final int COLLECT_XP = 0, EXPAND = 2, DETACH = 3, RELINK = 4,
             WITHDRAW_DIRT = 5, WITHDRAW_BRICKS = 6;
 
+    static final int LINKED = 1, BUSY = 2, CAN_EXPAND = 4;
+
     enum Field {
-        LEVEL, XP, DIRT, BRICKS, NEED_DIRT, NEED_BRICKS, STATUS, CURSOR, TOTAL, FLAGS, FREE_DIRT, FREE_BRICKS, STEP
+        LEVEL, XP, DIRT, BRICKS, NEED_DIRT, NEED_BRICKS, STATUS, CURSOR, TOTAL, FLAGS, SUPPLIED_DIRT, SUPPLIED_BRICKS, STEP
     }
 
     private final BlockPos pos;
@@ -74,28 +76,36 @@ final class IslandMenu extends AbstractContainerMenu {
         snapshot.set(index + 1, value >>> 16);
     }
 
+    IslandCoreEntity.Supply supply(int slot) {
+        return new IslandCoreEntity.Supply(get(slot == 0 ? Field.NEED_DIRT : Field.NEED_BRICKS),
+                get(slot == 0 ? Field.SUPPLIED_DIRT : Field.SUPPLIED_BRICKS));
+    }
+
+    static int xpRemaining(int level, int stored) {
+        return level >= IslandShape.MAX_LEVEL ? 0 : Math.max(0, IslandShape.xp(level + 1) - stored);
+    }
+
     private void refresh() {
-        if (core == null) return;
+        if (core == null || !(core.getLevel() instanceof ServerLevel world)) return;
         IslandData.Island island = core.record();
         if (island == null) return;
+        IslandConstruction.prepare(world, IslandData.get(world.getServer()), island);
         var job = island.job;
-        IslandConstruction.Costs cost = job != null && job.authorized
-                ? new IslandConstruction.Costs(job.quotedDirt, job.quotedBricks) : IslandConstruction.costs(island);
+        var dirt = IslandCoreEntity.supply(island, 0);
+        var bricks = IslandCoreEntity.supply(island, 1);
         set(Field.LEVEL, island.level);
         set(Field.XP, island.xp);
         set(Field.DIRT, island.dirt);
         set(Field.BRICKS, island.bricks);
-        set(Field.NEED_DIRT, cost.dirt());
-        set(Field.NEED_BRICKS, cost.bricks());
-        IslandData.Status visibleStatus = switch (island.status) {
-            case XP, DIRT, BRICKS -> IslandConstruction.materialStatus(island, cost);
-            default -> island.status;
-        };
-        set(Field.STATUS, visibleStatus.ordinal());
-        set(Field.FREE_DIRT, IslandCoreEntity.free(island, 0));
-        set(Field.FREE_BRICKS, IslandCoreEntity.free(island, 1));
-        set(Field.FLAGS, (island.linked ? 1 : 0) | (island.job != null ? 2 : 0));
-        if (job != null) {
+        set(Field.NEED_DIRT, dirt.required());
+        set(Field.NEED_BRICKS, bricks.required());
+        set(Field.SUPPLIED_DIRT, dirt.stored());
+        set(Field.SUPPLIED_BRICKS, bricks.stored());
+        set(Field.STATUS, island.status.ordinal());
+        boolean busy = job != null && !job.ready;
+        boolean canExpand = job != null && job.ready && island.status == IslandData.Status.READY;
+        set(Field.FLAGS, (island.linked ? LINKED : 0) | (busy ? BUSY : 0) | (canExpand ? CAN_EXPAND : 0));
+        if (busy) {
             var plan = IslandShape.plan(job.target);
             set(Field.CURSOR, job.cursor);
             set(Field.TOTAL, plan.size());
@@ -130,14 +140,16 @@ final class IslandMenu extends AbstractContainerMenu {
         var island = core.record();
         if (island == null) return false;
         switch (id) {
-            case XP_ONE, XP_SHIFT -> {
-                if (island.job != null || island.level >= IslandShape.MAX_LEVEL
-                        || (island.level > 0 && !island.linked)) return false;
-                depositXp(player, island, id == XP_SHIFT);
+            case COLLECT_XP -> {
+                if (island.job != null || (island.level > 0 && !island.linked) || !depositXp(player, island)) return false;
             }
-            case EXPAND -> IslandConstruction.request(world, data, island);
+            case EXPAND -> {
+                if (!IslandConstruction.request(world, data, island)) return false;
+            }
             case DETACH, RELINK -> {
-                if (island.job != null || island.level == 0 || island.linked == (id == RELINK)) return false;
+                if ((island.job != null && !island.job.ready) || island.level == 0
+                        || island.linked == (id == RELINK)) return false;
+                if (island.job != null) IslandConstruction.cancelCheck(world, data, island);
                 island.linked = id == RELINK;
                 island.status = island.linked ? (island.level == IslandShape.MAX_LEVEL
                         ? IslandData.Status.MAX : IslandData.Status.READY) : IslandData.Status.DETACHED;
@@ -151,14 +163,14 @@ final class IslandMenu extends AbstractContainerMenu {
         return true;
     }
 
-    static void depositXp(Player player, IslandData.Island island, boolean bulk) {
-        int remaining = IslandShape.xp(island.next()) - island.xp;
-        int count = Math.min(player.experienceLevel, bulk ? remaining : Math.min(remaining, 1));
-        if (count <= 0) return;
+    private static boolean depositXp(Player player, IslandData.Island island) {
+        int remaining = xpRemaining(island.level, island.xp);
+        if (remaining == 0 || player.experienceLevel < remaining) return false;
         float fraction = player.experienceProgress;
-        player.giveExperienceLevels(-count);
+        player.giveExperienceLevels(-remaining);
         player.experienceProgress = fraction;
-        island.xp += count;
+        island.xp += remaining;
+        return true;
     }
 
     static void withdraw(Inventory inventory, IslandData.Island island, int material) {
@@ -190,16 +202,16 @@ final class IslandMenu extends AbstractContainerMenu {
         }
 
         private int free() {
-            if (core == null) return IslandMenu.this.get(material == 0 ? Field.FREE_DIRT : Field.FREE_BRICKS);
+            if (core == null) return IslandMenu.this.supply(material).remaining();
             IslandData.Island island = core.record();
-            return island == null ? 0 : IslandCoreEntity.free(island, material);
+            return island == null ? 0 : IslandCoreEntity.supply(island, material).remaining();
         }
 
         @Override public boolean mayPlace(ItemStack stack) {
             return stack.is(IslandCoreEntity.item(material)) && free() > 0;
         }
 
-        @Override public int getMaxStackSize() { return Math.min(64, free()); }
+        @Override public int getMaxStackSize() { return free(); }
 
         @Override
         public void set(ItemStack stack) {

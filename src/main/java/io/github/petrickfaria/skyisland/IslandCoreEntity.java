@@ -33,7 +33,7 @@ final class IslandCoreEntity extends BlockEntity implements MenuProvider {
     }
 
     IslandData.Island record() {
-        return level instanceof ServerLevel world && !isRemoved()
+        return level instanceof ServerLevel world && world.getServer().isSameThread() && !isRemoved()
                 ? IslandData.get(world.getServer()).ensure(world, worldPosition) : null;
     }
 
@@ -45,18 +45,30 @@ final class IslandCoreEntity extends BlockEntity implements MenuProvider {
 
     static Item item(int slot) { return slot == 0 ? Items.DIRT : Items.STONE_BRICKS; }
 
-    static int free(IslandData.Island island, int slot) {
-        int capacity = slot == 0 ? Settings.DIRT.get() : Settings.BRICKS.get();
-        return (int) Math.max(0L, (long) capacity - island.available(slot) - island.reserved(slot));
+    record Supply(int required, int stored) {
+        int remaining() { return (int) Math.max(0L, (long) required - stored); }
+    }
+
+    static Supply supply(IslandData.Island island, int slot) {
+        var job = island.job;
+        if (job != null && job.authorized) {
+            if (slot == 1 && job.refillBricks > 0) {
+                return new Supply(job.refillBricks, job.bricks);
+            }
+            return new Supply(0, island.available(slot));
+        }
+        var cost = IslandConstruction.costs(island);
+        return new Supply(slot == 0 ? cost.dirt() : cost.bricks(), island.available(slot));
     }
 
     int deposit(int slot, ItemStack stack, boolean simulate) {
         if (slot < 0 || slot > 1 || !stack.is(item(slot))) return 0;
         var island = record();
         if (island == null) return 0;
-        int count = Math.min(stack.getCount(), free(island, slot));
+        int count = Math.min(stack.getCount(), supply(island, slot).remaining());
         if (!simulate && count > 0) {
-            island.add(slot, count);
+            if (island.job != null && island.job.authorized) island.job.bricks += count;
+            else island.add(slot, count);
             changed();
         }
         return count;
@@ -86,7 +98,12 @@ final class IslandCoreEntity extends BlockEntity implements MenuProvider {
 
     private final class Input implements IItemHandler {
         @Override public int getSlots() { return 2; }
-        @Override public int getSlotLimit(int slot) { return 64; }
+        @Override
+        public int getSlotLimit(int slot) {
+            if (slot < 0 || slot >= getSlots()) return 0;
+            var island = record();
+            return island == null ? 0 : supply(island, slot).required();
+        }
         @Override public ItemStack getStackInSlot(int slot) { return ItemStack.EMPTY; }
         @Override public ItemStack extractItem(int slot, int count, boolean simulate) { return ItemStack.EMPTY; }
 

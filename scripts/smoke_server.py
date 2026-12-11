@@ -83,9 +83,15 @@ def fixture(path, starter, data_version):
         "job": {"target": 1, "cursor": 0, "dirt": 4821, "bricks": 557, "xp": 5,
                 "quotedDirt": 4821, "quotedBricks": 557},
     }
+    legacy = {
+        "dimension": "minecraft:overworld", "center": (88 << 38) | 110,
+        "id": [3721, 21354, 4920, 6568], "linked": 0, "rim": [],
+        "level": 0, "dirt": 40001, "bricks": 35002, "xp": 3,
+    }
+    islands = (starter, building, legacy)
     mod_data = nbt_compound({
         "starterCreated": (1, b"\1"),
-        "islands": (9, struct.pack(">Bi", 10, 2) + nbt_island(starter) + nbt_island(building)),
+        "islands": (9, struct.pack(">Bi", 10, len(islands)) + b"".join(map(nbt_island, islands))),
         "vaults": (9, struct.pack(">Bi", 10, 0)),
     })
     raw = b"\x0a\0\0" + nbt_compound({
@@ -129,7 +135,7 @@ class Server:
             self.reader.join(timeout=5)
             self.log.close()
 
-    def wait_for(self, predicate, reason, timeout=120):
+    def wait_for(self, predicate, reason, timeout=240):
         end = time.monotonic() + timeout
         while (remaining := end - time.monotonic()) > 0:
             try:
@@ -202,6 +208,7 @@ def run(directory, world):
         server.send("setblock 2 100 0 minecraft:air")
         server.send("setblock 56 110 0 skyisland:island_core[locked=true]")
         server.send("setblock 56 100 0 minecraft:chest")
+        server.send("setblock 88 110 0 skyisland:island_core")
         server.send("save-all flush")
         server.wait_for(lambda line: "Saved the game" in line, "world save")
     level = read_nbt(directory / world / "level.dat")["Data"]
@@ -227,7 +234,8 @@ def run(directory, world):
             "partially_built_base": "if block 44 100 0 minecraft:stone_bricks",
             "new_obstruction_preserved": "if block 56 100 0 minecraft:chest",
         })
-    _, paused = read_nbt(data_path)["data"]["islands"]
+    _, paused, legacy = read_nbt(data_path)["data"]["islands"]
+    assert (legacy["dirt"], legacy["bricks"], legacy["xp"]) == (40001, 35002, 3)
     job = paused["job"]
     assert paused["level"] == 0 and 0 < job["cursor"] < 5378 and job["xp"] == 5
     assert job["bricks"] < 557 and job["dirt"] < 4821
@@ -241,7 +249,10 @@ def run(directory, world):
             "resumed_base": "if block 56 100 0 minecraft:stone_bricks",
             "resumed_rim": "if block 68 110 0 minecraft:stone_bricks",
         })
-    _, resumed = read_nbt(data_path)["data"]["islands"]
+    _, resumed, legacy = read_nbt(data_path)["data"]["islands"]
+    assert (legacy["dirt"], legacy["bricks"], legacy["xp"]) == (40001, 35002, 3)
+    print("PASS legacy_material_surplus_and_partial_xp_survive_restarts", flush=True)
+    total += 1
     assert resumed["level"] == 1 and "job" not in resumed
     assert resumed["dirt"] == resumed["bricks"] == resumed["xp"] == 0
     print("PASS active_job_resumed_without_recharging", flush=True)

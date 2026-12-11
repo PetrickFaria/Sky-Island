@@ -4,14 +4,12 @@ import net.minecraftforge.common.ForgeConfigSpec;
 
 final class Settings {
     static final ForgeConfigSpec SPEC;
-    static final ForgeConfigSpec.IntValue DIRT, BRICKS, BLOCKS, INTERVAL, JOBS, CHUNKS;
+    static final ForgeConfigSpec.IntValue BLOCKS, INTERVAL, JOBS, CHUNKS;
     static final ForgeConfigSpec.BooleanValue HOPPERS, EFFECTS;
 
     static {
         ForgeConfigSpec.Builder builder = new ForgeConfigSpec.Builder();
         builder.push("storage");
-        DIRT = builder.defineInRange("dirt", 2_000_000, 0, Integer.MAX_VALUE);
-        BRICKS = builder.defineInRange("stoneBricks", 2_000_000, 0, Integer.MAX_VALUE);
         HOPPERS = builder.define("hopperInsertion", true);
         builder.pop().push("construction");
         BLOCKS = builder.comment("Global block budget per construction tick.")

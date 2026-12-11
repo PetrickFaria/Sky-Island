@@ -45,6 +45,7 @@ final class IslandData extends SavedData {
         boolean linked;
         BitSet rim = new BitSet();
         Job job;
+        BlockPos obstruction;
         Status status = Status.READY;
 
         Island(Address address, UUID id) {
@@ -53,10 +54,6 @@ final class IslandData extends SavedData {
         }
 
         int available(int slot) { return slot == 0 ? dirt : bricks; }
-        int reserved(int slot) {
-            return job == null || !job.authorized ? 0 : slot == 0 ? job.dirt : Math.max(job.bricks, 0);
-        }
-
         void add(int slot, int amount) {
             if (slot == 0) dirt += amount;
             else bricks += amount;
@@ -68,7 +65,8 @@ final class IslandData extends SavedData {
 
     static final class Job {
         final int target;
-        boolean authorized;
+        boolean ready, authorized;
+        int refillBricks;
         int cursor, dirt, bricks, xp, quotedDirt, quotedBricks;
         ChunkPos ticket;
         long nextRetry;
@@ -122,6 +120,7 @@ final class IslandData extends SavedData {
             // Invalidate the check even when the changed cell was already visited.
             IslandConstruction.releaseTicket(level, island);
             island.status = conflicts(island, island.job.target) ? Status.TERRITORY : Status.OCCUPIED;
+            island.obstruction = pos.immutable();
             island.job = null;
             iterator.remove();
         }

@@ -130,4 +130,13 @@ class IslandShapeTest {
         assertFalse(IslandShape.overlaps(30, 25, 28, 0));
         assertTrue(IslandShape.overlaps(30, 30, 28, 0));
     }
+    @Test
+    void materialRequirementsUseFullWidthIntegersAndClampOverstock() {
+        assertEquals(50_000, new IslandCoreEntity.Supply(50_000, 0).remaining());
+        assertEquals(17_232, new IslandCoreEntity.Supply(50_000, 32_768).remaining());
+        assertEquals(1, new IslandCoreEntity.Supply(50_000, 49_999).remaining());
+        assertEquals(0, new IslandCoreEntity.Supply(50_000, 50_000).remaining());
+        assertEquals(0, new IslandCoreEntity.Supply(50_000, Integer.MAX_VALUE).remaining());
+    }
+
 }

@@ -4,14 +4,14 @@ Mod para Minecraft Java Edition 1.19.2 com Forge 43.5.0 e Java 17. A Central da 
 
 ## Instalação
 
-Coloque `Sky-Island-1.0.0.jar` na pasta `mods` de uma instância com Forge 43.5.0. Use o mesmo JAR no cliente e no servidor dedicado. Para atualizar o mod em um mundo em uso, faça uma cópia do mundo primeiro.
+Coloque `Sky-Island-1.0.1.jar` na pasta `mods` de uma instância com Forge 43.5.0. Use o mesmo JAR no cliente e no servidor dedicado. Para atualizar o mod em um mundo em uso, faça uma cópia do mundo primeiro.
 
 ## Central da Ilha
 
 - Fabrique a Central com quatro obsidianas nos cantos, dois tijolos de pedra acima e abaixo do centro, dois lingotes de ferro aos lados e um bloco de redstone no centro. Com comandos habilitados, `/give @s skyisland:island_core` também dá o bloco.
 - Posicione a Central onde a superfície deverá ficar. Deixe livres a área circular de 25 blocos de diâmetro e as dez camadas abaixo. A Central começará no nível 0.
-- Abra a interface com o botão direito. Insira terra e tijolos de pedra diretamente, com Shift ou por funis. Deposite um nível de XP por clique ou use Shift para completar o custo. A ativação custa cinco níveis de XP e a interface mostra o custo exato em materiais.
-- Clique em **Ativar Ilha** ou **Expandir Ilha**. A Central verifica o terreno e o território antes de cobrar. Durante a expansão a Central mantém a borda antiga até a etapa final e preserva os blocos e escavações da área antiga.
+- Abra a interface com o botão direito. Insira terra e tijolos de pedra diretamente, com Shift ou por funis. Use **Depositar XP** quando possuir todos os níveis que faltam. A ativação custa cinco níveis de XP. Cada slot mostra quanto falta, aceita só essa quantidade e fica colorido quando o material está pronto.
+- A Central verifica o terreno e o território quando reúne os recursos. Depois que a verificação liberar o botão, clique em **Ativar Ilha** ou **Expandir Ilha**. Durante a expansão a Central mantém a borda antiga até a etapa final e preserva os blocos e escavações da área antiga.
 - Para mover a Central, confirme **Desvincular** e quebre o bloco. O item que guarda os recursos contém uma referência de uso único ao armazenamento daquele mundo. Para voltar a gerenciar a ilha, coloque uma Central na coordenada original e pressione **Revincular**.
 
 ## Mundo Sky Island
@@ -38,6 +38,6 @@ O workflow de CI executa JUnit e GameTests e gera um artefato com o JAR, o SHA-2
 
 ## Configuração
 
-As opções por mundo ficam em `serverconfig/skyisland-server.toml`. É possível ajustar as capacidades dos depósitos, a entrada por funis, a fila global, o intervalo e o orçamento de blocos e chunks. Reduzir uma capacidade limita novas inserções. Os recursos já depositados continuam disponíveis para retirada.
+As opções por mundo ficam em `serverconfig/skyisland-server.toml`. É possível ajustar a entrada por funis, a fila global, o intervalo e o orçamento de blocos e chunks. A capacidade de abastecimento é calculada pela próxima obra. Saldos existentes e excedentes de versões anteriores permanecem disponíveis para uso e retirada.
 
 A proteção usa os hooks do Forge para quebra, explosões e destruição por entidades. Comandos administrativos podem alterar blocos e a proteção de outros mods depende de respeitarem esses hooks. O mod registra a autoria da borda em SavedData e usa um Mixin restrito para detectar alterações físicas de tijolos em chunks carregados, inclusive substituições que passam pelo Minecraft e devolvem o mesmo tipo de bloco depois.
