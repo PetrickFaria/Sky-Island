@@ -60,3 +60,13 @@ jar {
     reproducibleFileOrder = true
     finalizedBy 'reobfJar'
 }
+
+tasks.matching { it.name == 'runGameTestServer' }.configureEach {
+    doFirst {
+        // Keep the test area deterministic and avoid terrain obscuring the air-only build sites.
+        def properties = file('run/gameTestServer/server.properties')
+        if (!properties.exists()) {
+            properties.text = 'level-type=minecraft:flat\ngenerate-structures=false\nlevel-seed=72315\n'
+        }
+    }
+}

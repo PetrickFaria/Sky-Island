@@ -13,6 +13,7 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.saveddata.SavedData;
 
 final class IslandData extends SavedData {
@@ -65,7 +66,8 @@ final class IslandData extends SavedData {
     static final class Job {
         final int target;
         boolean authorized;
-        int cursor, dirt, bricks, xp;
+        int cursor, dirt, bricks, xp, quotedDirt, quotedBricks;
+        ChunkPos ticket;
         long nextRetry;
         BitSet reusable = new BitSet();
         BitSet newRim = new BitSet();
@@ -204,6 +206,8 @@ final class IslandData extends SavedData {
         tag.putInt("dirt", job.dirt);
         tag.putInt("bricks", job.bricks);
         tag.putInt("xp", job.xp);
+        tag.putInt("quotedDirt", job.quotedDirt);
+        tag.putInt("quotedBricks", job.quotedBricks);
         tag.putLongArray("reusable", job.reusable.toLongArray());
         tag.putLongArray("newRim", job.newRim.toLongArray());
         return tag;
@@ -232,6 +236,8 @@ final class IslandData extends SavedData {
                 job.dirt = saved.getInt("dirt");
                 job.bricks = saved.getInt("bricks");
                 job.xp = saved.getInt("xp");
+                job.quotedDirt = saved.getInt("quotedDirt");
+                job.quotedBricks = saved.getInt("quotedBricks");
                 job.reusable = BitSet.valueOf(saved.getLongArray("reusable"));
                 job.newRim = BitSet.valueOf(saved.getLongArray("newRim"));
                 island.job = job;

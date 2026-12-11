@@ -121,6 +121,7 @@ final class IslandCoreBlock extends BaseEntityBlock {
             IslandData data = IslandData.get(server.getServer());
             IslandData.Island island = data.find(server, pos);
             if (island != null && !island.linked) {
+                IslandConstruction.releaseTicket(server, island);
                 UUID token = data.removeCore(island);
                 if (token != null) {
                     if (level.getBlockEntity(pos) instanceof IslandCoreEntity core) core.droppedVault = true;

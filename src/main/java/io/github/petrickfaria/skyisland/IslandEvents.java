@@ -49,7 +49,7 @@ final class IslandEvents {
 
     @SubscribeEvent
     public static void createSpawn(LevelEvent.CreateSpawnPosition event) {
-        if (!(event.getLevel() instanceof ServerLevel world) || world.dimension() != Level.OVERWORLD
+        if (!(event.getLevel() instanceof ServerLevel world) || !Level.OVERWORLD.equals(world.dimension())
                 || !FLOATING.equals(world.dimensionTypeId())) return;
         IslandData data = IslandData.get(world.getServer());
         if (!data.hasStarter()) {

@@ -1,6 +1,8 @@
 package io.github.petrickfaria.skyisland;
 
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.UUID;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -12,13 +14,13 @@ import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.TicketType;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.chunk.ChunkStatus;
 
 import static io.github.petrickfaria.skyisland.IslandData.Status;
 import static io.github.petrickfaria.skyisland.IslandShape.Material;
@@ -28,6 +30,11 @@ final class IslandConstruction {
     private static final BlockState BRICKS = Blocks.STONE_BRICKS.defaultBlockState();
     private static final int FLAGS = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
     private static final ConcurrentHashMap<Integer, Costs> BASE_COSTS = new ConcurrentHashMap<>();
+
+    // Holds at most one explicitly requested chunk per job. Expiration also
+    // releases abandoned requests if the dimension or job no longer ticks.
+    private static final TicketType<UUID> CONSTRUCTION = TicketType.create(
+            "skyisland_construction", Comparator.<UUID>naturalOrder(), 2500);
 
     record Costs(int dirt, int bricks) {}
     private record ChunkRequest(ServerLevel level, long position) {}
@@ -119,7 +126,7 @@ final class IslandConstruction {
         while (attempted < budget && job.cursor < plan.size()) {
             var cell = plan.get(job.cursor);
             BlockPos pos = center.offset(cell.x(), cell.y(), cell.z());
-            if (!available(world, pos, requests)) {
+            if (!available(world, island, pos, requests)) {
                 island.status = Status.WAITING_CHUNK;
                 return attempted;
             }
@@ -149,24 +156,37 @@ final class IslandConstruction {
             if (job.authorized) data.setDirty();
         }
         island.status = job.authorized ? Status.BUILDING : Status.CHECKING;
-        if (job.cursor == plan.size() && available(world, center, requests)) {
+        if (job.cursor == plan.size() && available(world, island, center, requests)) {
             if (!job.authorized) authorize(world, data, island, job);
             else finish(world, data, island, job);
         }
         return attempted;
     }
 
-    private static boolean available(ServerLevel level, BlockPos pos, Set<ChunkRequest> requests) {
-        if (level.getChunkSource().getChunkNow(pos.getX() >> 4, pos.getZ() >> 4) != null) return true;
-        var key = new ChunkRequest(level, ChunkPos.asLong(pos));
+    private static boolean available(ServerLevel level, IslandData.Island island, BlockPos pos,
+                                     Set<ChunkRequest> requests) {
+        var chunks = level.getChunkSource();
+        var chunk = new ChunkPos(pos);
+        if (chunks.getChunkNow(chunk.x, chunk.z) != null) return true;
+        var key = new ChunkRequest(level, chunk.toLong());
         if (requests.size() < Settings.CHUNKS.get() && requests.add(key)) {
-            level.getChunkSource().getChunkFuture(pos.getX() >> 4, pos.getZ() >> 4, ChunkStatus.FULL, true);
+            if (!chunk.equals(island.job.ticket)) releaseTicket(level, island);
+            chunks.addRegionTicket(CONSTRUCTION, chunk, 0, island.id);
+            island.job.ticket = chunk;
         }
         return false;
     }
 
+    static void releaseTicket(ServerLevel world, IslandData.Island island) {
+        if (island.job != null && island.job.ticket != null) {
+            world.getChunkSource().removeRegionTicket(CONSTRUCTION, island.job.ticket, 0, island.id);
+            island.job.ticket = null;
+        }
+    }
+
     private static int blocked(IslandData data, IslandData.Island island, Status status, int attempts, ServerLevel world) {
         island.status = status;
+        releaseTicket(world, island);
         if (island.job.authorized) island.job.nextRetry = (long) world.getServer().getTickCount() + 20;
         else island.job = null;
         data.setDirty();
@@ -186,6 +206,8 @@ final class IslandConstruction {
         }
         Costs cost = costs(island);
         job.xp = IslandShape.xp(job.target);
+        job.quotedDirt = cost.dirt;
+        job.quotedBricks = cost.bricks;
         job.dirt = cost.dirt;
         job.bricks = cost.bricks;
         job.cursor = 0;
@@ -228,6 +250,7 @@ final class IslandConstruction {
         island.rim = job.newRim;
         island.dirt += job.dirt;
         island.bricks += job.bricks;
+        releaseTicket(world, island);
         island.job = null;
         island.status = island.level == IslandShape.MAX_LEVEL ? Status.MAX : Status.READY;
         data.setDirty();

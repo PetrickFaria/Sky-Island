@@ -78,7 +78,9 @@ final class IslandMenu extends AbstractContainerMenu {
         if (core == null) return;
         IslandData.Island island = core.record();
         if (island == null) return;
-        IslandConstruction.Costs cost = IslandConstruction.costs(island);
+        var job = island.job;
+        IslandConstruction.Costs cost = job != null && job.authorized
+                ? new IslandConstruction.Costs(job.quotedDirt, job.quotedBricks) : IslandConstruction.costs(island);
         set(Field.LEVEL, island.level);
         set(Field.XP, island.xp);
         set(Field.DIRT, island.dirt);
@@ -89,7 +91,6 @@ final class IslandMenu extends AbstractContainerMenu {
         set(Field.FREE_DIRT, IslandCoreEntity.free(island, 0));
         set(Field.FREE_BRICKS, IslandCoreEntity.free(island, 1));
         set(Field.FLAGS, (island.linked ? 1 : 0) | (island.job != null ? 2 : 0));
-        var job = island.job;
         if (job != null) {
             var plan = IslandShape.plan(job.target);
             set(Field.CURSOR, job.cursor);
@@ -162,7 +163,7 @@ final class IslandMenu extends AbstractContainerMenu {
         for (int index = 0; index < inventory.items.size() && !payout.isEmpty(); index++) {
             ItemStack existing = inventory.items.get(index);
             if (!existing.isEmpty() && ItemStack.isSameItemSameTags(existing, payout)) {
-                int inserted = Math.min(payout.getCount(), existing.getMaxStackSize() - existing.getCount());
+                int inserted = Math.min(payout.getCount(), Math.max(0, existing.getMaxStackSize() - existing.getCount()));
                 existing.grow(inserted);
                 payout.shrink(inserted);
                 island.add(material, -inserted);
