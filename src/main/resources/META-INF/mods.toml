@@ -1,0 +1,24 @@
+modLoader="javafml"
+loaderVersion="[43,44)"
+license="All Rights Reserved"
+
+[[mods]]
+modId="skyisland"
+version="${file.jarVersion}"
+displayName="Sky Island"
+authors="PetrickFaria"
+description='''Build and expand floating islands with an Island Core.'''
+
+[[dependencies.skyisland]]
+modId="forge"
+mandatory=true
+versionRange="[43.5.0,44)"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.skyisland]]
+modId="minecraft"
+mandatory=true
+versionRange="[1.19.2,1.19.3)"
+ordering="NONE"
+side="BOTH"

@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "locked=false": {
+      "model": "skyisland:block/island_core"
+    },
+    "locked=true": {
+      "model": "skyisland:block/island_core_linked"
+    }
+  }
+}

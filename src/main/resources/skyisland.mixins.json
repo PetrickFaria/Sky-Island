@@ -1,0 +1,9 @@
+{
+  "required": true,
+  "minVersion": "0.8.5",
+  "package": "io.github.petrickfaria.skyisland.mixin",
+  "compatibilityLevel": "JAVA_17",
+  "refmap": "skyisland.refmap.json",
+  "mixins": ["LevelChunkMixin"],
+  "injectors": {"defaultRequire": 1}
+}

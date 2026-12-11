@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/cube_bottom_top",
+  "textures": {
+    "side": "skyisland:block/core_side_linked",
+    "top": "skyisland:block/core_top_linked",
+    "bottom": "skyisland:block/core_bottom"
+  }
+}
