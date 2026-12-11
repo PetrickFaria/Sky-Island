@@ -37,8 +37,8 @@ final class IslandScreen extends AbstractContainerScreen<IslandMenu> {
                 () -> click(hasShiftDown() ? IslandMenu.XP_SHIFT : IslandMenu.XP_ONE)));
         expand = addRenderableWidget(button("expand", 86, 107, 76, () -> click(IslandMenu.EXPAND)));
         link = addRenderableWidget(button("detach", 166, 107, 74, this::link));
-        dirt = addRenderableWidget(button("withdraw_dirt", 8, 128, 114, () -> click(IslandMenu.WITHDRAW_DIRT)));
-        bricks = addRenderableWidget(button("withdraw_bricks", 126, 128, 114, () -> click(IslandMenu.WITHDRAW_BRICKS)));
+        dirt = addRenderableWidget(button("withdraw_dirt", 8, 128, 96, () -> click(IslandMenu.WITHDRAW_DIRT)));
+        bricks = addRenderableWidget(button("withdraw_bricks", 108, 128, 132, () -> click(IslandMenu.WITHDRAW_BRICKS)));
         updateButtons();
     }
 

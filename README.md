@@ -28,7 +28,7 @@ Use Java 17 e o Gradle Wrapper 8.8. Em Windows, use `gradlew.bat`.
 ./gradlew runClient
 ```
 
-O JAR reobfuscado fica em `build/libs/`. Os testes JUnit cobrem custo, geometria e progressão. Os GameTests exercitam as operações em um servidor de teste do Forge. Para executar a verificação do JAR em um servidor dedicado já instalado, use uma instância descartável com o JAR em `mods/`, a EULA aceita e o preset configurado:
+O JAR reobfuscado fica em `build/libs/`. Os testes JUnit cobrem custo, geometria e progressão. Os GameTests exercitam as operações em um servidor de teste do Forge. Para executar a verificação do JAR em um servidor dedicado já instalado, use uma instância descartável, destinada ao teste de geração e reinicialização, com o JAR em `mods/`, a EULA aceita e o preset configurado:
 
 ```sh
 python3 scripts/smoke_server.py /caminho/para/servidor-forge --world conjunto-de-teste

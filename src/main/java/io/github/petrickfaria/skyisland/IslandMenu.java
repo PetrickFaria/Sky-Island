@@ -87,7 +87,11 @@ final class IslandMenu extends AbstractContainerMenu {
         set(Field.BRICKS, island.bricks);
         set(Field.NEED_DIRT, cost.dirt());
         set(Field.NEED_BRICKS, cost.bricks());
-        set(Field.STATUS, island.status.ordinal());
+        IslandData.Status visibleStatus = switch (island.status) {
+            case XP, DIRT, BRICKS -> IslandConstruction.materialStatus(island, cost);
+            default -> island.status;
+        };
+        set(Field.STATUS, visibleStatus.ordinal());
         set(Field.FREE_DIRT, IslandCoreEntity.free(island, 0));
         set(Field.FREE_BRICKS, IslandCoreEntity.free(island, 1));
         set(Field.FLAGS, (island.linked ? 1 : 0) | (island.job != null ? 2 : 0));

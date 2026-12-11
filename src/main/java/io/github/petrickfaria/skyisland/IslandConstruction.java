@@ -82,8 +82,11 @@ final class IslandConstruction {
         if (!valid(world, center.offset(IslandShape.min(size), -10, IslandShape.min(size)))
                 || !valid(world, center.offset(IslandShape.max(size), 0, IslandShape.max(size)))) return Status.LIMITS;
         if (data.conflicts(island, island.next())) return Status.TERRITORY;
+        return materialStatus(island, costs(island));
+    }
+
+    static Status materialStatus(IslandData.Island island, Costs cost) {
         if (island.xp < IslandShape.xp(island.next())) return Status.XP;
-        Costs cost = costs(island);
         if (island.dirt < cost.dirt) return Status.DIRT;
         if (island.bricks < cost.bricks) return Status.BRICKS;
         return Status.READY;
