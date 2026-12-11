@@ -22,9 +22,9 @@ abstract class LevelChunkMixin {
     private void skyisland$recordRimChange(BlockPos pos, BlockState next, boolean moving,
                                            CallbackInfoReturnable<BlockState> result) {
         BlockState previous = result.getReturnValue();
-        if (previous != null && previous.is(Blocks.STONE_BRICKS) && !next.is(Blocks.STONE_BRICKS)
-                && getLevel() instanceof ServerLevel level) {
-            SkyIsland.recordRimChange(level, pos);
-        }
+        if (previous == null || !(getLevel() instanceof ServerLevel level)) return;
+        boolean wasRimMaterial = previous.is(Blocks.STONE_BRICKS) && !next.is(Blocks.STONE_BRICKS);
+        boolean becameOccupied = previous.isAir() && !next.isAir();
+        if (wasRimMaterial || becameOccupied) SkyIsland.recordBlockChange(level, pos, wasRimMaterial, becameOccupied);
     }
 }

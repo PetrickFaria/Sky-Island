@@ -33,8 +33,12 @@ public final class SkyIsland {
     static final RegistryObject<MenuType<IslandMenu>> CORE_MENU = MENUS.register("island_core",
             () -> IForgeMenuType.create(IslandMenu::client));
 
-    public static void recordRimChange(ServerLevel level, BlockPos pos) {
-        if (level.getServer().overworld() != null) IslandData.get(level.getServer()).changed(level, pos);
+    public static void recordBlockChange(ServerLevel level, BlockPos pos, boolean wasRimMaterial, boolean becameOccupied) {
+        var server = level.getServer();
+        if (!server.isSameThread() || server.overworld() == null) return;
+        IslandData data = IslandData.get(server);
+        if (wasRimMaterial) data.changed(level, pos);
+        if (becameOccupied) data.addedBlock(level, pos);
     }
 
     public SkyIsland(FMLJavaModLoadingContext context) {

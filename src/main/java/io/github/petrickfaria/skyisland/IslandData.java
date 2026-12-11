@@ -2,8 +2,10 @@ package io.github.petrickfaria.skyisland;
 
 import java.util.BitSet;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import net.minecraft.core.BlockPos;
@@ -20,6 +22,7 @@ final class IslandData extends SavedData {
     static final String TOKEN = "SkyIslandStorage";
     private final Map<Address, Island> islands = new LinkedHashMap<>();
     private final Map<UUID, Vault> vaults = new LinkedHashMap<>();
+    private final Set<Island> checking = new HashSet<>();
     private boolean starterCreated;
     int schedulerCursor;
 
@@ -96,6 +99,34 @@ final class IslandData extends SavedData {
     Collection<Island> islands() { return islands.values(); }
     Island find(ServerLevel level, BlockPos pos) { return islands.get(Address.at(level, pos)); }
 
+    void beginCheck(Island island) {
+        island.job = new Job(island.next());
+        checking.add(island);
+    }
+
+    void endCheck(Island island) { checking.remove(island); }
+
+    void addedBlock(ServerLevel level, BlockPos pos) {
+        if (checking.isEmpty()) return;
+        var iterator = checking.iterator();
+        while (iterator.hasNext()) {
+            Island island = iterator.next();
+            if (!island.address.dimension().equals(level.dimension().location())) continue;
+            BlockPos center = island.address.core();
+            int y = pos.getY() - center.getY();
+            if (y < -10 || y > 0 || pos.equals(center)) continue;
+            int x = pos.getX() - center.getX();
+            int z = pos.getZ() - center.getZ();
+            if (!IslandShape.fits(IslandShape.diameter(island.job.target), x, z)
+                    || IslandShape.fits(IslandShape.diameter(island.level), x, z)) continue;
+            // Invalidate the check even when the changed cell was already visited.
+            IslandConstruction.releaseTicket(level, island);
+            island.status = conflicts(island, island.job.target) ? Status.TERRITORY : Status.OCCUPIED;
+            island.job = null;
+            iterator.remove();
+        }
+    }
+
     Island ensure(ServerLevel level, BlockPos pos) {
         Address address = Address.at(level, pos);
         Island existing = islands.get(address);
@@ -125,6 +156,7 @@ final class IslandData extends SavedData {
 
     UUID removeCore(Island island) {
         if (island.linked) return null;
+        endCheck(island);
         island.job = null;
         UUID token = null;
         if (island.dirt != 0 || island.bricks != 0 || island.xp != 0) {

@@ -263,6 +263,27 @@ public final class IslandGameTests {
                 .thenSucceed();
     }
 
+    @GameTest(template = AREA, batch = "scan_mutation", timeoutTicks = 250)
+    public static void lateObstructionBeforeAuthorizationDoesNotCharge(GameTestHelper test) {
+        ServerLevel world = test.getLevel();
+        var data = IslandData.get(world.getServer());
+        BlockPos pos = test.absolutePos(new BlockPos(30, 18, 30));
+        var island = core(world, pos);
+        fund(island);
+        var cost = IslandConstruction.costs(island);
+        IslandConstruction.request(world, data, island);
+        var first = IslandShape.plan(1).get(0);
+        BlockPos obstruction = pos.offset(first.x(), first.y(), first.z());
+        test.startSequence()
+                .thenWaitUntil(() -> check(test, island.job != null && !island.job.authorized && island.job.cursor > 0,
+                        "did not observe a partial preflight check"))
+                .thenExecute(() -> world.setBlockAndUpdate(obstruction, Blocks.CHEST.defaultBlockState()))
+                .thenExecute(() -> check(test, island.job == null && island.status == IslandData.Status.OCCUPIED
+                        && island.dirt == cost.dirt() && island.bricks == cost.bricks() && island.xp == 5,
+                        "block added after its preflight check consumed resources"))
+                .thenSucceed();
+    }
+
     @GameTest(template = AREA, batch = "endgame", timeoutTicks = 3600)
     public static void finalExpansionLoadsTerrainAndStopsAtMaximum(GameTestHelper test) {
         ServerLevel world = test.getLevel();

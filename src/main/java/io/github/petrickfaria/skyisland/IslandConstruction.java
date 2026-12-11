@@ -66,7 +66,7 @@ final class IslandConstruction {
             long jobs = data.islands().stream().filter(other -> other.job != null).count();
             if (jobs >= Settings.JOBS.get()) state = Status.BUSY;
             else {
-                island.job = new IslandData.Job(island.next());
+                data.beginCheck(island);
                 state = Status.CHECKING;
             }
         }
@@ -110,7 +110,7 @@ final class IslandConstruction {
         for (int i = 0; i < active.size() && budget > 0; i++) {
             IslandData.Island island = active.get((first + i) % active.size());
             ServerLevel level = server.getLevel(ResourceKey.create(Registry.DIMENSION_REGISTRY, island.address.dimension()));
-            if (level == null || island.job.nextRetry > server.getTickCount()) continue;
+            if (level == null || island.job == null || island.job.nextRetry > server.getTickCount()) continue;
             int max = Math.max(1, budget / (active.size() - i));
             budget -= advance(level, data, island, max, requests);
         }
@@ -191,7 +191,10 @@ final class IslandConstruction {
         island.status = status;
         releaseTicket(world, island);
         if (island.job.authorized) island.job.nextRetry = (long) world.getServer().getTickCount() + 20;
-        else island.job = null;
+        else {
+            data.endCheck(island);
+            island.job = null;
+        }
         data.setDirty();
         return attempts;
     }
@@ -214,6 +217,7 @@ final class IslandConstruction {
         job.dirt = cost.dirt;
         job.bricks = cost.bricks;
         job.cursor = 0;
+        data.endCheck(island);
         job.authorized = true;
         island.xp -= job.xp;
         island.dirt -= job.dirt;
