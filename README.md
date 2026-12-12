@@ -4,7 +4,7 @@ Mod para Minecraft Java Edition 1.19.2 com Forge 43.5.0 e Java 17. A Central da 
 
 ## Instalação
 
-Coloque `Sky-Island-1.0.3.jar` na pasta `mods` de uma instância com Forge 43.5.0. Use o mesmo JAR no cliente e no servidor dedicado. Para atualizar o mod em um mundo em uso, faça uma cópia do mundo primeiro.
+Coloque `Sky-Island-1.0.4.jar` na pasta `mods` de uma instância com Forge 43.5.0. Use o mesmo JAR no cliente e no servidor dedicado. Para atualizar o mod em um mundo em uso, faça uma cópia do mundo primeiro.
 
 ## Central da Ilha
 
@@ -12,6 +12,7 @@ Coloque `Sky-Island-1.0.3.jar` na pasta `mods` de uma instância com Forge 43.5.
 - Posicione a Central onde a superfície deverá ficar. Deixe livres a área circular de 25 blocos de diâmetro e as dez camadas abaixo. A Central começará no nível 0.
 - Abra a interface com o botão direito. Insira terra e tijolos de pedra diretamente, com Shift ou por funis. Use **Depositar XP** quando possuir todos os níveis que faltam. A ativação custa 5 níveis de XP, 100 blocos de terra e 25 tijolos de pedra. Cada nível acrescenta 1 nível de XP, 50 terras e 25 tijolos ao próximo custo. Cada slot mostra quanto falta, aceita só essa quantidade e fica colorido quando o material está pronto.
 - A Central verifica o terreno e o território quando reúne os recursos. Depois que a verificação liberar o botão, clique em **Ativar Ilha** ou **Expandir Ilha**. O diâmetro aumenta em etapas separadas por 50 ticks. Uma etapa pode levar mais tempo se houver chunks para carregar ou se o servidor atingir o limite de blocos por tick. Durante a expansão a Central mantém a borda antiga até a etapa final e preserva os blocos e escavações da área antiga.
+- Se houver obstáculos na expansão, a Central mostra os níveis, as dimensões e as contagens por tipo de bloco ou entidade. **Cancelar** volta à Central com os recursos no depósito. **Confirmar Expansão** revalida a área e, com a aprovação atualizada, reserva o custo normal. A construção deixa livres as posições ocupadas por blocos ou entidades, inclusive os que aparecerem durante a obra. As regras de território continuam valendo.
 - Para mover a Central, confirme **Desvincular** e quebre o bloco. O item que guarda os recursos contém uma referência de uso único ao armazenamento daquele mundo. Para voltar a gerenciar a ilha, coloque uma Central na coordenada original e pressione **Revincular**.
 
 ## Mundo Sky Island
@@ -20,7 +21,7 @@ Selecione **Sky Island** na opção de tipo de mundo na criação do mundo. O Mi
 
 O Overworld de mundos novos usa exclusivamente o bioma **Sky Island**, com o clima de Planícies, água verde-turquesa e névoa subaquática da mesma tonalidade. Mundos Sky Island criados até a versão 1.0.2 continuam com o bioma salvo, inclusive nos chunks que forem gerados depois da atualização. O Minecraft armazena o bioma no gerador e nos chunks já explorados. A versão 1.0.3 usa os dados salvos para evitar reescrever esses chunks.
 
-Slimes são os únicos monstros que nascem naturalmente no novo bioma. Podem nascer em qualquer altitude durante os ticks diurnos (0 a 11999), sobre terra ou grama, com céu desobstruído e luz artificial zero. O sol não interfere na regra de iluminação. Por padrão, 25% das tentativas elegíveis passam pelo sorteio. A geração natural usa grupos de 1 a 2 e é pausada quando já há dois slimes vivos na vizinhança de 64 blocos. À noite os slimes existentes continuam ativos. Geradores, comandos, ovos de invocação e a divisão de slimes seguem suas próprias regras. Os animais de Planícies, lulas e salmões podem nascer se houver habitat adequado.
+Slimes são os únicos monstros que nascem naturalmente no novo bioma. Podem nascer em qualquer altitude durante os ticks diurnos (0 a 11999), sobre terra ou grama, com céu desobstruído e luz artificial zero. Podem nascer sob o sol e perto do ponto de nascimento do mundo, a pelo menos 8 blocos do jogador mais próximo. Por padrão, 25% das tentativas elegíveis passam pelo sorteio. A geração natural usa grupos de 1 a 2 e é pausada quando já há dois slimes vivos na vizinhança de 64 blocos. À noite os slimes existentes continuam ativos. Geradores, comandos, ovos de invocação e a divisão de slimes seguem suas próprias regras. Os animais de Planícies, lulas e salmões podem nascer se houver habitat adequado.
 
 ## Desenvolvimento
 
@@ -45,6 +46,6 @@ O workflow de CI executa JUnit e GameTests e gera um artefato com o JAR, o SHA-2
 
 As opções por mundo ficam em `serverconfig/skyisland-server.toml`. É possível ajustar a entrada por funis, a fila global, o intervalo e o orçamento de blocos e chunks. A capacidade de abastecimento é calculada pela próxima obra. Saldos existentes e excedentes de versões anteriores permanecem disponíveis para uso e retirada.
 
-Em `[naturalSlimes]`, ajuste `probability` entre 0 e 1 e `minGroupSize` e `maxGroupSize` entre 1 e 2. Se o mínimo superar o máximo, o jogo usa o máximo para ambos. A tag de blocos `skyisland:slime_spawnable_on` define as superfícies permitidas.
+Em `[naturalSlimes]`, ajuste `minimumPlayerDistance` entre 0 e 128 blocos, `probability` entre 0 e 1 e `minGroupSize` e `maxGroupSize` entre 1 e 2. Se o mínimo superar o máximo, o jogo usa o máximo para ambos. A tag de blocos `skyisland:slime_spawnable_on` define as superfícies permitidas.
 
-A proteção usa os hooks do Forge para quebra, explosões e destruição por entidades. Comandos administrativos podem alterar blocos e a proteção de outros mods depende de respeitarem esses hooks. O mod registra a autoria da borda em SavedData e usa um Mixin restrito para detectar alterações físicas de tijolos em chunks carregados, inclusive substituições que passam pelo Minecraft e devolvem o mesmo tipo de bloco depois.
+A proteção usa os hooks do Forge para quebra, explosões e destruição por entidades. Comandos administrativos podem alterar blocos e a proteção de outros mods depende de respeitarem esses hooks. O mod registra a autoria da borda em SavedData e acompanha as alterações de blocos pelo Minecraft em chunks carregados, inclusive para atualizar a prévia da expansão.

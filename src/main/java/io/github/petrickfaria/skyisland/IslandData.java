@@ -16,6 +16,8 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.saveddata.SavedData;
 
 final class IslandData extends SavedData {
@@ -73,6 +75,8 @@ final class IslandData extends SavedData {
         long nextRetry;
         BitSet reusable = new BitSet();
         BitSet newRim = new BitSet();
+        final Map<BlockPos, Block> obstacles = new LinkedHashMap<>();
+        final Map<ChunkPos, Map<UUID, ExpansionObstacles.ObjectInPath>> scannedEntities = new LinkedHashMap<>();
 
         Job(int target) { this.target = target; }
     }
@@ -105,19 +109,20 @@ final class IslandData extends SavedData {
 
     void endCheck(Island island) { checking.remove(island); }
 
-    void addedBlock(ServerLevel level, BlockPos pos) {
+    void blockChanged(ServerLevel level, BlockPos pos, BlockState previous, BlockState next) {
         if (checking.isEmpty()) return;
         var iterator = checking.iterator();
         while (iterator.hasNext()) {
             Island island = iterator.next();
             if (!island.address.dimension().equals(level.dimension().location())) continue;
             BlockPos center = island.address.core();
-            int y = pos.getY() - center.getY();
-            if (y < -10 || y > 0 || pos.equals(center)) continue;
-            int x = pos.getX() - center.getX();
-            int z = pos.getZ() - center.getZ();
-            if (!IslandShape.fits(IslandShape.diameter(island.job.target), x, z)
-                    || IslandShape.fits(IslandShape.diameter(island.level), x, z)) continue;
+            BlockPos offset = pos.subtract(center);
+            if (!IslandShape.addsBlock(island.job.target, offset.getX(), offset.getY(), offset.getZ())) continue;
+            if (island.level > 0) {
+                IslandConstruction.recordObstacle(island, island.job, pos, next);
+                continue;
+            }
+            if (!previous.isAir() || next.isAir()) continue;
             // Invalidate the check even when the changed cell was already visited.
             IslandConstruction.releaseTicket(level, island);
             island.status = conflicts(island, island.job.target) ? Status.TERRITORY : Status.OCCUPIED;

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.4
+
+- Slimes diurnos podem nascer desde a ilha inicial. A geração natural usa a superfície exposta do bioma, aceita posições próximas ao ponto de nascimento do mundo e exige pelo menos 8 blocos de distância do jogador mais próximo por padrão.
+- Expansões com obstáculos têm uma confirmação com contagens de blocos e entidades. A construção preserva as posições ocupadas, inclusive as que ficaram ocupadas após a autorização.
+- A expansão confirmada retoma o plano salvo após reiniciar, mantém os custos fixos e continua sujeita aos limites de território.
+
 ## 1.0.3
 
 - Bioma Sky Island exclusivo do Overworld de mundos novos do preset, com clima de Planícies, água verde-turquesa e névoa subaquática correspondente.

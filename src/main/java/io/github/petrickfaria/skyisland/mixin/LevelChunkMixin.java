@@ -3,7 +3,6 @@ package io.github.petrickfaria.skyisland.mixin;
 import io.github.petrickfaria.skyisland.SkyIsland;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
 import org.spongepowered.asm.mixin.Mixin;
@@ -23,8 +22,6 @@ abstract class LevelChunkMixin {
                                            CallbackInfoReturnable<BlockState> result) {
         BlockState previous = result.getReturnValue();
         if (previous == null || !(getLevel() instanceof ServerLevel level)) return;
-        boolean wasRimMaterial = previous.is(Blocks.STONE_BRICKS) && !next.is(Blocks.STONE_BRICKS);
-        boolean becameOccupied = previous.isAir() && !next.isAir();
-        if (wasRimMaterial || becameOccupied) SkyIsland.recordBlockChange(level, pos, wasRimMaterial, becameOccupied);
+        if (previous.getBlock() != next.getBlock()) SkyIsland.recordBlockChange(level, pos, previous, next);
     }
 }

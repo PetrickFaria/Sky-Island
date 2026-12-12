@@ -3,7 +3,9 @@ package io.github.petrickfaria.skyisland;
 import com.mojang.authlib.GameProfile;
 import com.mojang.logging.LogUtils;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -188,6 +190,87 @@ public final class BiomeGameTests {
         compareNaturalPopulation(test, true);
     }
 
+    @GameTest(template = AREA, batch = "starter_spawns", timeoutTicks = 500)
+    public static void naturalSlimesNearEachIslandCore(GameTestHelper test) {
+        ServerLevel world = test.getLevel();
+        BlockPos starter = IslandEvents.STARTER_CORE;
+        int[] levels = {1, 2, 3, 4, 10};
+        List<BlockPos> centers = List.of(starter, new BlockPos(1456, 99, 1488), new BlockPos(1552, 99, 1488),
+                new BlockPos(1648, 99, 1488), new BlockPos(1744, 99, 1488));
+        List<Set<ChunkPos>> platforms = new ArrayList<>();
+        for (int i = 0; i < levels.length; i++) {
+            BlockPos center = centers.get(i);
+            int size = IslandShape.diameter(levels[i]);
+            Set<ChunkPos> chunks = new LinkedHashSet<>();
+            for (int x = IslandShape.min(size); x <= IslandShape.max(size); x++) {
+                for (int z = IslandShape.min(size); z <= IslandShape.max(size); z++) {
+                    if (!IslandShape.fits(size, x, z)) continue;
+                    BlockPos floor = center.offset(x, 0, z);
+                    ChunkPos chunk = new ChunkPos(floor);
+                    if (chunks.add(chunk)) world.setChunkForced(chunk.x, chunk.z, true);
+                    if (i != 0) {
+                        var block = IslandShape.rim(size, x, z) ? Blocks.STONE_BRICKS : Blocks.DIRT;
+                        world.setBlock(floor, block.defaultBlockState(), Block.UPDATE_CLIENTS);
+                    }
+                }
+            }
+            platforms.add(chunks);
+        }
+        check(test, world.getBlockState(starter).is(SkyIsland.CORE.get())
+                && IslandData.get(world.getServer()).find(world, starter).level == 1, "automatic level-one island is missing");
+        test.startSequence().thenWaitUntil(() -> {
+            for (Set<ChunkPos> chunks : platforms) {
+                for (var chunk : chunks) check(test, world.areEntitiesLoaded(chunk.toLong()), "island chunks loading");
+            }
+        }).thenExecute(() -> {
+            var player = fakePlayer(world);
+            var savedSpawn = world.getSharedSpawnPos();
+            float savedAngle = world.getSharedSpawnAngle();
+            long savedTime = world.getDayTime();
+            world.players().add(player);
+            try {
+                world.setDayTime(DAY);
+                for (int i = 0; i < levels.length; i++) {
+                    BlockPos center = centers.get(i);
+                    var feet = Vec3.atBottomCenterOf(center.above());
+                    player.setPos(feet.x, feet.y, feet.z);
+                    world.setDefaultSpawnPos(center.east().above(), 0);
+                    world.getRandom().setSeed(89421L + levels[i]);
+                    List<Mob> spawned = new ArrayList<>();
+                    try {
+                        var chunks = platforms.get(i);
+                        for (int round = 0; round < 128 && spawned.isEmpty(); round++) {
+                            for (ChunkPos chunk : chunks) {
+                                var access = world.getChunk(chunk.x, chunk.z);
+                                NaturalSpawner.spawnCategoryForChunk(MobCategory.MONSTER, world, access,
+                                        (type, pos, source) -> type == EntityType.SLIME && feet.closerThan(Vec3.atBottomCenterOf(pos), 24),
+                                        (mob, source) -> spawned.add(mob));
+                            }
+                        }
+                        check(test, !spawned.isEmpty(), "no natural slimes at level " + levels[i]);
+                        for (Mob slime : spawned) {
+                            check(test, slime.getSpawnType() == MobSpawnType.NATURAL && slime.getBlockY() == 100
+                                            && slime.distanceToSqr(player) >= 64
+                                            && world.getSharedSpawnPos().closerToCenterThan(slime.position(), 24),
+                                    "slime spawned at an incorrect position or distance at level " + levels[i]);
+                        }
+                        LOGGER.info("Sky Island level {} ({} × {}), natural slimes near the core: {}",
+                                levels[i], IslandShape.diameter(levels[i]), IslandShape.diameter(levels[i]), spawned.size());
+                    } finally {
+                        spawned.forEach(Entity::discard);
+                    }
+                }
+            } finally {
+                world.players().remove(player);
+                world.setDefaultSpawnPos(savedSpawn, savedAngle);
+                world.setDayTime(savedTime);
+                for (Set<ChunkPos> chunks : platforms) {
+                    for (ChunkPos chunk : chunks) world.setChunkForced(chunk.x, chunk.z, false);
+                }
+            }
+        }).thenSucceed();
+    }
+
     @GameTest(template = AREA, timeoutTicks = 150)
     public static void authorizedSpawnersAndSummons(GameTestHelper test) {
         ServerLevel world = test.getLevel();
@@ -337,10 +420,16 @@ public final class BiomeGameTests {
                 check(test, spawned.isEmpty(), "the engine spawned slimes naturally after nightfall");
 
                 world.setDayTime(DAY);
-                player.setPos(high.getX(), high.getY(), high.getZ());
-                countSlimes(world, high, spawned, 128);
-                check(test, spawned.isEmpty(), "slimes spawned within 24 blocks of the player");
-                player.setPos(high.getX() + 34, high.getY(), high.getZ());
+                player.setPos(high.getX() + 0.5, high.getY(), high.getZ() + 0.5);
+                for (int attempt = 0; attempt < 128; attempt++) {
+                    var chunk = world.getChunkAt(high);
+                    NaturalSpawner.spawnCategoryForPosition(MobCategory.MONSTER, world, chunk, high,
+                            (type, candidate, source) -> type == EntityType.SLIME
+                                    && player.position().closerThan(Vec3.atBottomCenterOf(candidate), 8),
+                            (mob, source) -> spawned.add(mob));
+                }
+                check(test, spawned.isEmpty(), "slimes spawned less than 8 blocks from the player");
+                player.setPos(high.getX() + 16, high.getY(), high.getZ());
                 countSlimes(world, high, spawned, 256);
                 check(test, spawned.size() == 2, "expected daytime spawns at Y=100 outside a slime chunk");
             }

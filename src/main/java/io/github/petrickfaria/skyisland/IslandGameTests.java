@@ -6,10 +6,18 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import io.netty.buffer.Unpooled;
+
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.level.block.ChestBlock;
+import net.minecraft.world.level.block.DispenserBlock;
+import net.minecraft.world.level.block.entity.ChestBlockEntity;
+import net.minecraft.world.level.block.entity.DispenserBlockEntity;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
@@ -553,6 +561,154 @@ public final class IslandGameTests {
                     check(test, next.dirt() == 300 && next.bricks() == 125, "next-tier cap did not update");
                 })
                 .thenSucceed();
+    }
+
+    @GameTest(template = AREA, batch = "obstacle_confirmation", timeoutTicks = 850)
+    public static void expansionPreservesObstaclesAndRequiresCurrentApproval(GameTestHelper test) {
+        ServerLevel world = test.getLevel();
+        BlockPos pos = test.absolutePos(new BlockPos(30, 18, 30));
+        var data = IslandData.get(world.getServer());
+        var island = core(world, pos);
+        island.level = 1;
+        island.linked = true;
+        IslandCoreBlock.setLocked(world, pos, true);
+        fund(island);
+
+        BlockPos wood = pos.offset(-14, -4, 0);
+        BlockPos wood2 = wood.below();
+        BlockPos glass = pos.offset(-14, 0, 0);
+        BlockPos chestPos = pos.offset(-14, -2, 2);
+        BlockPos machinePos = pos.offset(13, -3, 1);
+        BlockPos standPos = pos.offset(13, -4, 3);
+        BlockPos oldRim = pos.offset(12, 0, 0);
+        BlockPos playerRim = pos.offset(-12, 0, 0);
+        for (int x : new int[] {-12, 12}) {
+            world.setBlockAndUpdate(pos.offset(x, 0, 0), Blocks.STONE_BRICKS.defaultBlockState());
+            island.rim.set(new IslandShape.Cell(x, 0, 0, IslandShape.Material.OLD_RIM, 30).rimIndex());
+        }
+        world.setBlockAndUpdate(playerRim, Blocks.GLASS.defaultBlockState());
+        world.setBlockAndUpdate(playerRim, Blocks.STONE_BRICKS.defaultBlockState());
+        world.setBlockAndUpdate(wood, Blocks.OAK_PLANKS.defaultBlockState());
+
+        var blockEntity = (IslandCoreEntity) world.getBlockEntity(pos);
+        Player first = player(test, pos);
+        Player second = player(test, pos);
+        var menu = new IslandMenu(1, first.getInventory(), pos, blockEntity);
+        var otherMenu = new IslandMenu(2, second.getInventory(), pos, blockEntity);
+        var chestState = Blocks.CHEST.defaultBlockState().setValue(ChestBlock.FACING, Direction.WEST);
+        var machineState = Blocks.DROPPER.defaultBlockState().setValue(DispenserBlock.FACING, Direction.WEST);
+        var stand = EntityType.ARMOR_STAND.create(world);
+        stand.setNoGravity(true);
+        stand.setPos(standPos.getX() + 0.5, standPos.getY(), standPos.getZ() + 0.5);
+        var nearby = EntityType.ARMOR_STAND.create(world);
+        nearby.setNoGravity(true);
+        nearby.setPos(standPos.getX() + 0.5, pos.getY() + 1, standPos.getZ() + 0.5);
+        BlockPos late = pos.offset(14, -6, 1);
+        BlockPos itemPos = late.above();
+        var item = new ItemEntity(world, itemPos.getX() + 0.5, itemPos.getY(), itemPos.getZ() + 0.5,
+                new ItemStack(Items.DIAMOND, 3));
+        item.setNoGravity(true);
+        item.setDeltaMovement(0, 0, 0);
+        item.setNeverPickUp();
+        BlockPos extra = pos.offset(14, -2, 1);
+        int[] previousRevision = {0};
+        test.startSequence().thenWaitUntil(() -> {
+            menu.broadcastChanges();
+            check(test, (menu.get(IslandMenu.Field.FLAGS) & IslandMenu.CAN_EXPAND) != 0, "preflight did not finish");
+        }).thenExecute(() -> {
+            check(test, menu.clickMenuButton(first, IslandMenu.EXPAND), "single obstacle did not open confirmation");
+            var single = menu.expansionPreview(island);
+            check(test, single.occupied() == 1 && single.rows().equals(List.of(
+                    new ExpansionObstacles.Row(Blocks.OAK_PLANKS.getDescriptionId(), false, 1))),
+                    "single obstacle report is incorrect: " + single);
+            check(test, menu.respondToExpansion(first, single.revision(), false) && menu.expansionPreview(island) == null
+                    && !island.job.authorized && island.dirt == 150 && island.bricks == 50 && island.xp == 6,
+                    "cancellation mutated the island or resources");
+            check(test, world.getBlockState(wood).is(Blocks.OAK_PLANKS)
+                    && world.isEmptyBlock(glass) && world.isEmptyBlock(chestPos), "cancel changed the construction area");
+
+            world.setBlockAndUpdate(wood2, Blocks.OAK_PLANKS.defaultBlockState());
+            world.setBlockAndUpdate(glass, Blocks.GLASS.defaultBlockState());
+            world.setBlockAndUpdate(chestPos, chestState);
+            ((ChestBlockEntity) world.getBlockEntity(chestPos)).setItem(4, new ItemStack(Items.EMERALD, 17));
+            world.setBlock(machinePos, machineState, 2);
+            var machine = (DispenserBlockEntity) world.getBlockEntity(machinePos);
+            machine.setItem(2, new ItemStack(Items.IRON_INGOT, 23));
+            machine.setCustomName(net.minecraft.network.chat.Component.literal("Workshop"));
+            world.addFreshEntity(stand);
+            world.addFreshEntity(nearby);
+            check(test, otherMenu.clickMenuButton(second, IslandMenu.EXPAND), "multiplayer confirmation did not open");
+            var multiple = otherMenu.expansionPreview(island);
+            check(test, multiple.level() == 1 && multiple.target() == 2 && multiple.occupied() == 7
+                            && multiple.rows().contains(new ExpansionObstacles.Row(Blocks.OAK_PLANKS.getDescriptionId(), false, 2))
+                            && multiple.rows().contains(new ExpansionObstacles.Row(EntityType.ARMOR_STAND.getDescriptionId(), true, 1)),
+                    "grouped obstacle report did not match the construction path: " + multiple);
+            var bytes = new FriendlyByteBuf(Unpooled.buffer());
+            try {
+                multiple.encode(bytes);
+                check(test, multiple.equals(ExpansionPackets.Preview.decode(bytes)), "preview data changed on the network");
+            } finally {
+                bytes.release();
+            }
+            previousRevision[0] = multiple.revision();
+            world.setBlockAndUpdate(extra, Blocks.CRAFTING_TABLE.defaultBlockState());
+            check(test, otherMenu.respondToExpansion(second, multiple.revision(), true)
+                            && !island.job.authorized && island.xp == 6
+                            && otherMenu.expansionPreview(island).occupied() == 8
+                            && otherMenu.expansionPreview(island).revision() != previousRevision[0],
+                    "new obstacle did not require a fresh confirmation");
+        }).thenExecute(() -> {
+            var consent = otherMenu.expansionPreview(island);
+            var neighbor = data.ensure(world, pos.east(26));
+            neighbor.level = 1;
+            check(test, !otherMenu.respondToExpansion(second, consent.revision(), true)
+                            && island.job == null && island.status == IslandData.Status.TERRITORY,
+                    "confirmation bypassed a new island territory");
+            check(test, island.dirt == 150 && island.bricks == 50 && island.xp == 6, "blocked confirmation consumed stock");
+            neighbor.level = 0;
+        }).thenWaitUntil(() -> {
+            otherMenu.broadcastChanges();
+            check(test, (otherMenu.get(IslandMenu.Field.FLAGS) & IslandMenu.CAN_EXPAND) != 0, "updated preflight did not finish");
+        }).thenExecute(() -> {
+            check(test, menu.clickMenuButton(first, IslandMenu.EXPAND)
+                            && otherMenu.clickMenuButton(second, IslandMenu.EXPAND), "both players could not inspect the expansion");
+            var approved = otherMenu.expansionPreview(island);
+            var stale = menu.expansionPreview(island);
+            check(test, otherMenu.respondToExpansion(second, approved.revision(), true) && island.job.authorized
+                            && !menu.respondToExpansion(first, stale.revision(), true),
+                    "one of two simultaneous approvals failed to reserve exactly once");
+            check(test, island.dirt == 0 && island.bricks == 0 && island.xp == 0
+                            && island.job.dirt == 150 && island.job.bricks == 50 && island.job.xp == 6 && island.level == 1,
+                    "reservation or timing changed the fixed cost");
+            var restored = IslandData.load(data.save(new net.minecraft.nbt.CompoundTag())).find(world, pos);
+            check(test, restored.job.authorized && restored.job.cursor == 0 && restored.job.stageAt == island.job.stageAt,
+                    "confirmed plan did not survive serialization");
+            world.setBlockAndUpdate(late, Blocks.COBBLESTONE.defaultBlockState());
+            world.addFreshEntity(item);
+        }).thenWaitUntil(() -> check(test, island.level == 2, "obstacles stopped the scheduled expansion"))
+                .thenExecute(() -> {
+                    check(test, world.getBlockState(wood).is(Blocks.OAK_PLANKS) && world.getBlockState(wood2).is(Blocks.OAK_PLANKS)
+                                    && world.getBlockState(glass).is(Blocks.GLASS)
+                                    && world.getBlockState(extra).is(Blocks.CRAFTING_TABLE)
+                                    && world.getBlockState(late).is(Blocks.COBBLESTONE),
+                            "an existing or late obstacle was overwritten");
+                    check(test, world.getBlockState(chestPos).equals(chestState)
+                                    && ((ChestBlockEntity) world.getBlockEntity(chestPos)).getItem(4).getCount() == 17,
+                            "chest orientation or contents changed");
+                    var machine = (DispenserBlockEntity) world.getBlockEntity(machinePos);
+                    check(test, world.getBlockState(machinePos).equals(machineState)
+                                    && machine.getItem(2).is(Items.IRON_INGOT) && machine.getItem(2).getCount() == 23
+                                    && machine.getCustomName().getString().equals("Workshop"),
+                            "machine state or inventory changed");
+                    check(test, stand.isAlive() && nearby.isAlive() && world.isEmptyBlock(standPos)
+                                    && item.isAlive() && item.getItem().getCount() == 3 && world.isEmptyBlock(itemPos),
+                            "an entity was displaced or enclosed");
+                    check(test, world.getBlockState(oldRim).is(Blocks.DIRT)
+                                    && world.getBlockState(playerRim).is(Blocks.STONE_BRICKS)
+                                    && world.getBlockState(glass.east().above(-1)).is(Blocks.DIRT)
+                                    && island.dirt == 0 && island.bricks == 0 && island.xp == 0,
+                            "old rim, surrounding construction or costs changed");
+                }).thenSucceed();
     }
 
     private static void start(GameTestHelper test, ServerLevel world, IslandData data, IslandData.Island island) {

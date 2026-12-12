@@ -4,6 +4,6 @@
   "package": "io.github.petrickfaria.skyisland.mixin",
   "compatibilityLevel": "JAVA_17",
   "refmap": "skyisland.refmap.json",
-  "mixins": ["LevelChunkMixin", "ServerLevelMixin"],
+  "mixins": ["LevelChunkMixin", "ServerLevelMixin", "NaturalSpawnerMixin"],
   "injectors": {"defaultRequire": 1}
 }

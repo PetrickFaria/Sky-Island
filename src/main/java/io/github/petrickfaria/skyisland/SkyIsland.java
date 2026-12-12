@@ -8,6 +8,8 @@ import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraftforge.common.extensions.IForgeMenuType;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.config.ModConfig;
@@ -33,15 +35,16 @@ public final class SkyIsland {
     static final RegistryObject<MenuType<IslandMenu>> CORE_MENU = MENUS.register("island_core",
             () -> IForgeMenuType.create(IslandMenu::client));
 
-    public static void recordBlockChange(ServerLevel level, BlockPos pos, boolean wasRimMaterial, boolean becameOccupied) {
+    public static void recordBlockChange(ServerLevel level, BlockPos pos, BlockState previous, BlockState next) {
         var server = level.getServer();
         if (!server.isSameThread() || server.overworld() == null) return;
         IslandData data = IslandData.get(server);
-        if (wasRimMaterial) data.changed(level, pos);
-        if (becameOccupied) data.addedBlock(level, pos);
+        if (previous.is(Blocks.STONE_BRICKS) && !next.is(Blocks.STONE_BRICKS)) data.changed(level, pos);
+        data.blockChanged(level, pos, previous, next);
     }
 
     public SkyIsland(FMLJavaModLoadingContext context) {
+        ExpansionPackets.register();
         var bus = context.getModEventBus();
         BLOCKS.register(bus);
         ITEMS.register(bus);

@@ -47,6 +47,12 @@ final class IslandShape {
                 || !fits(diameter, x, z - 1) || !fits(diameter, x, z + 1));
     }
 
+    static boolean addsBlock(int target, int x, int y, int z) {
+        if (y < 1 - HEIGHT || y > 0 || (x == 0 && y == 0 && z == 0)) return false;
+        int size = diameter(target);
+        return fits(size, x, z) && (!fits(diameter(target - 1), x, z) || (y == 0 && rim(size, x, z)));
+    }
+
     static boolean overlaps(int first, int second, int dx, int dz) {
         if (Math.abs((long) dx) > MAX_DIAMETER || Math.abs((long) dz) > MAX_DIAMETER) return false;
         int xMin = Math.max(min(first), dx + min(second));

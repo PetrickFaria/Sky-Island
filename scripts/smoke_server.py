@@ -243,6 +243,8 @@ def run(directory, world):
         server.send("setblock 56 100 0 minecraft:chest")
         server.send("setblock 88 110 0 skyisland:island_core")
         server.send("setblock 112 110 0 skyisland:island_core[locked=true]")
+        server.send("setblock 126 110 0 minecraft:glass")
+        server.send('setblock 126 108 1 minecraft:chest[facing=west]{Items:[{Slot:4b,id:"minecraft:diamond",Count:11b}]}')
         server.send("save-all flush")
         server.wait_for(lambda line: "Saved the game" in line, "world save")
     level = read_nbt(directory / world / "level.dat")["Data"]
@@ -289,6 +291,12 @@ def run(directory, world):
             "resumed_rim": "if block 68 110 0 minecraft:stone_bricks",
         })
         server.await_block("97 110 0", "minecraft:stone_bricks")
+        total += server.assertions({
+            "resumed_expansion_kept_glass_rim": "if block 126 110 0 minecraft:glass",
+            "resumed_expansion_kept_chest_orientation": "if block 126 108 1 minecraft:chest[facing=west]",
+            "resumed_expansion_kept_chest_items": 'if data block 126 108 1 Items[{Slot:4b,id:"minecraft:diamond",Count:11b}]',
+            "resumed_expansion_built_around_obstacles": "if block 126 107 1 minecraft:dirt",
+        })
     _, resumed, legacy, timed = read_nbt(data_path)["data"]["islands"]
     assert timed["level"] == 2 and "job" not in timed
     assert (timed["dirt"], timed["bricks"], timed["xp"]) == (9, 10, 0)

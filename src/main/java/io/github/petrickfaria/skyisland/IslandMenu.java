@@ -3,6 +3,7 @@ package io.github.petrickfaria.skyisland;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
@@ -24,6 +25,8 @@ final class IslandMenu extends AbstractContainerMenu {
     private final BlockPos pos;
     private final IslandCoreEntity core;
     private final SimpleContainerData snapshot = new SimpleContainerData(Field.values().length * 2);
+    private ExpansionObstacles.Snapshot offered;
+    private int revision;
 
     static IslandMenu client(int id, Inventory inventory, FriendlyByteBuf buffer) {
         return new IslandMenu(id, inventory, buffer.readBlockPos(), null);
@@ -146,6 +149,13 @@ final class IslandMenu extends AbstractContainerMenu {
                 if (island.job != null || (island.level > 0 && !island.linked) || !depositXp(player, island)) return false;
             }
             case EXPAND -> {
+                var obstacles = IslandConstruction.review(world, data, island);
+                if (obstacles == null) return false;
+                if (!obstacles.empty()) {
+                    offerExpansion(player, island, obstacles);
+                    return true;
+                }
+                offered = null;
                 if (!IslandConstruction.request(world, data, island)) return false;
             }
             case DETACH, RELINK -> {
@@ -163,6 +173,38 @@ final class IslandMenu extends AbstractContainerMenu {
         data.setDirty();
         refresh();
         return true;
+    }
+
+    private void offerExpansion(Player player, IslandData.Island island, ExpansionObstacles.Snapshot obstacles) {
+        offered = obstacles;
+        revision++;
+        if (player instanceof ServerPlayer remote) ExpansionPackets.offer(remote, expansionPreview(island));
+    }
+
+    ExpansionPackets.Preview expansionPreview(IslandData.Island island) {
+        if (offered == null) return null;
+        return new ExpansionPackets.Preview(containerId, revision, island.level, island.next(),
+                offered.occupiedPositions(), offered.rows());
+    }
+
+    boolean respondToExpansion(Player player, int responseRevision, boolean confirmed) {
+        if (offered == null || responseRevision != revision || core == null
+                || !(player.level instanceof ServerLevel world) || !stillValid(player)) return false;
+        var approved = offered;
+        offered = null;
+        if (!confirmed) return true;
+        var data = IslandData.get(world.getServer());
+        var island = core.record();
+        if (island == null) return false;
+        var current = IslandConstruction.review(world, data, island);
+        if (current == null) return false;
+        if (current.hasNewObstacles(approved)) {
+            offerExpansion(player, island, current);
+            return true;
+        }
+        boolean authorized = IslandConstruction.request(world, data, island, approved);
+        refresh();
+        return authorized;
     }
 
     private static boolean depositXp(Player player, IslandData.Island island) {

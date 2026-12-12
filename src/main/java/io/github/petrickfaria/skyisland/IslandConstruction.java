@@ -68,11 +68,35 @@ final class IslandConstruction {
     }
 
     static boolean request(ServerLevel level, IslandData data, IslandData.Island island) {
+        return request(level, data, island, null);
+    }
+
+    static ExpansionObstacles.Snapshot review(ServerLevel level, IslandData data, IslandData.Island island) {
         prepare(level, data, island);
         var job = island.job;
-        if (job == null || !job.ready || island.status != Status.READY) return false;
-        authorize(level, data, island, job);
-        return job.authorized;
+        if (job == null || !job.ready || island.status != Status.READY) return null;
+        return ExpansionObstacles.inspect(level, island, job);
+    }
+
+    static boolean request(ServerLevel level, IslandData data, IslandData.Island island,
+                           ExpansionObstacles.Snapshot approved) {
+        var current = review(level, data, island);
+        if (current == null || (approved == null ? !current.empty() : current.hasNewObstacles(approved))) return false;
+        authorize(level, data, island, island.job);
+        return true;
+    }
+
+    static void recordObstacle(IslandData.Island island, IslandData.Job job, BlockPos pos, BlockState state) {
+        if (state.isAir() || (state.is(Blocks.STONE_BRICKS) && ownsOldRim(island, pos.subtract(island.address.core())))) {
+            job.obstacles.remove(pos);
+        } else {
+            job.obstacles.put(pos.immutable(), state.getBlock());
+        }
+    }
+
+    static boolean ownsOldRim(IslandData.Island island, BlockPos offset) {
+        return offset.getY() == 0 && IslandShape.rim(IslandShape.diameter(island.level), offset.getX(), offset.getZ())
+                && island.rim.get(new IslandShape.Cell(offset.getX(), 0, offset.getZ(), Material.OLD_RIM, 0).rimIndex());
     }
 
     private static boolean hasBuildSlot(IslandData data) {
@@ -144,7 +168,8 @@ final class IslandConstruction {
         while (attempted < budget && job.cursor < plan.size()) {
             var cell = plan.get(job.cursor);
             BlockPos pos = center.offset(cell.x(), cell.y(), cell.z());
-            if (!available(world, island, pos, requests)) {
+            if (!available(world, island, pos, requests)
+                    || ((job.authorized || island.level > 0) && !world.areEntitiesLoaded(ChunkPos.asLong(pos)))) {
                 island.status = Status.WAITING_CHUNK;
                 return attempted;
             }
@@ -152,6 +177,7 @@ final class IslandConstruction {
             BlockState existing = world.getBlockState(pos);
             if (!valid(world, pos)) return blocked(data, island, Status.LIMITS, attempted, world);
             if (!job.authorized) {
+                if (island.level > 0) ExpansionObstacles.scanChunk(world, island, job, new ChunkPos(pos));
                 if (cell.material() == Material.OLD_RIM) {
                     if (existing.is(Blocks.STONE_BRICKS) && island.rim.get(cell.rimIndex())) {
                         job.reusable.set(cell.rimIndex());
@@ -159,6 +185,8 @@ final class IslandConstruction {
                         island.rim.clear(cell.rimIndex());
                         data.setDirty();
                     }
+                } else if (island.level > 0) {
+                    recordObstacle(island, job, pos, existing);
                 } else if (!existing.isAir()) {
                     island.obstruction = pos;
                     return blocked(data, island, Status.OCCUPIED, attempted, world);
@@ -252,6 +280,8 @@ final class IslandConstruction {
         data.endCheck(island);
         job.ready = false;
         job.authorized = true;
+        job.obstacles.clear();
+        job.scannedEntities.clear();
         island.xp -= job.xp;
         island.dirt -= job.dirt;
         island.bricks -= job.bricks;
@@ -268,6 +298,7 @@ final class IslandConstruction {
         if (type == Material.OLD_RIM) {
             if (!job.reusable.get(cell.rimIndex()) || !island.rim.get(cell.rimIndex())
                     || !existing.is(Blocks.STONE_BRICKS)) return Status.BUILDING;
+            if (ExpansionObstacles.intersectsEntity(world, pos)) return Status.BUILDING;
             if (!world.setBlock(pos, DIRT, FLAGS)) return Status.PAUSED_BLOCK;
             if (job.legacyMaterials) {
                 job.dirt--;
@@ -276,7 +307,10 @@ final class IslandConstruction {
             island.rim.clear(cell.rimIndex());
             return Status.BUILDING;
         }
-        if (!existing.isAir()) return Status.PAUSED_BLOCK;
+        if (!existing.isAir()) return job.target == 1 ? Status.PAUSED_BLOCK : Status.BUILDING;
+        if (ExpansionObstacles.intersectsEntity(world, pos)) {
+            return job.target == 1 ? Status.PAUSED_BLOCK : Status.BUILDING;
+        }
         boolean brick = type != Material.DIRT;
         if (!world.setBlock(pos, brick ? BRICKS : DIRT, FLAGS)) return Status.PAUSED_BLOCK;
         if (job.legacyMaterials) {

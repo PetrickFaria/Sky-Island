@@ -77,9 +77,22 @@ public final class SkyIslandSpawning {
                 && world.getBlockState(pos).is(Blocks.WATER) && world.getBlockState(pos.above()).is(Blocks.WATER);
     }
 
-    static boolean slimeHabitat(ServerLevel world, BlockPos pos) {
-        return world.getDifficulty() != Difficulty.PEACEFUL && Math.floorMod(world.getDayTime(), 24000L) < 12000
-                && world.isEmptyBlock(pos) && world.getBlockState(pos.below()).is(SLIME_GROUND)
+    public static boolean isFarEnoughFromPlayer(double distanceSquared) {
+        int minimum = Settings.SLIME_MIN_DISTANCE.get();
+        return distanceSquared >= minimum * minimum;
+    }
+
+    public static boolean canSampleSlimeSurface(ServerLevel world, BlockPos surface) {
+        return isSlimeDay(world) && world.getBlockState(surface.below()).is(SLIME_GROUND);
+    }
+
+    private static boolean isSlimeDay(ServerLevel world) {
+        return Math.floorMod(world.getDayTime(), 24000L) < 12000;
+    }
+
+    private static boolean slimeHabitat(ServerLevel world, BlockPos pos) {
+        return world.getDifficulty() != Difficulty.PEACEFUL && isSlimeDay(world)
+                && !world.isOutsideBuildHeight(pos) && world.isEmptyBlock(pos) && world.getBlockState(pos.below()).is(SLIME_GROUND)
                 && world.getBrightness(LightLayer.BLOCK, pos) == 0 && world.canSeeSky(pos)
                 && world.getHeight(Heightmap.Types.WORLD_SURFACE, pos.getX(), pos.getZ()) == pos.getY()
                 && world.noCollision(EntityType.SLIME.getAABB(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5));

@@ -36,5 +36,14 @@
   "skyisland.material.stored": "Stored: %s",
   "skyisland.material.remaining": "Remaining: %s",
   "skyisland.material.ready": "Ready!",
-  "skyisland.material.waiting": "Waiting for Materials..."
+  "skyisland.material.waiting": "Waiting for Materials...",
+  "skyisland.expansion.title": "Confirm Expansion",
+  "skyisland.expansion.body": "There are blocks or objects in the expansion area. If you continue, the island will be built around them and existing objects will be preserved.",
+  "skyisland.expansion.current": "Current level: %s  (%s)",
+  "skyisland.expansion.next": "Next level: %s  (%s)",
+  "skyisland.expansion.occupied": "Occupied positions: %s",
+  "skyisland.expansion.obstacles": "Obstacles found",
+  "skyisland.expansion.confirm": "Confirm Expansion",
+  "skyisland.expansion.block": "%s × %s",
+  "skyisland.expansion.entity": "%s × %s (entity)"
 }
