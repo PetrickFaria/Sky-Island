@@ -47,6 +47,7 @@ public final class SkyIsland {
         ITEMS.register(bus);
         ENTITIES.register(bus);
         MENUS.register(bus);
+        bus.addListener(SkyIslandSpawning::registerPlacements);
         context.registerConfig(ModConfig.Type.SERVER, Settings.SPEC);
     }
 }

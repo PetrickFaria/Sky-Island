@@ -30,6 +30,13 @@ jobs:
           mkdir -p run/gameTestServer
           ./gradlew runGameTestServer 2>&1 | tee run/gameTestServer/ci.log
           grep -Eq 'All [1-9][0-9]* required tests passed' run/gameTestServer/ci.log
+      - name: Run Sky Island biome GameTests
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p run/skyBiomeTestServer
+          ./gradlew -PskyBiomeTests runGameTestServer 2>&1 | tee run/skyBiomeTestServer/ci.log
+          grep -Eq 'All [1-9][0-9]* required tests passed' run/skyBiomeTestServer/ci.log
       - name: Record artifact provenance
         working-directory: build/libs
         run: |
@@ -50,6 +57,7 @@ jobs:
           path: |
             build/test-results/test/
             run/gameTestServer/ci.log
+            run/skyBiomeTestServer/ci.log
           if-no-files-found: warn
 
   release:

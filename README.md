@@ -4,7 +4,7 @@ Mod para Minecraft Java Edition 1.19.2 com Forge 43.5.0 e Java 17. A Central da 
 
 ## Instalação
 
-Coloque `Sky-Island-1.0.2.jar` na pasta `mods` de uma instância com Forge 43.5.0. Use o mesmo JAR no cliente e no servidor dedicado. Para atualizar o mod em um mundo em uso, faça uma cópia do mundo primeiro.
+Coloque `Sky-Island-1.0.3.jar` na pasta `mods` de uma instância com Forge 43.5.0. Use o mesmo JAR no cliente e no servidor dedicado. Para atualizar o mod em um mundo em uso, faça uma cópia do mundo primeiro.
 
 ## Central da Ilha
 
@@ -18,6 +18,10 @@ Coloque `Sky-Island-1.0.2.jar` na pasta `mods` de uma instância com Forge 43.5.
 
 Selecione **Sky Island** na opção de tipo de mundo na criação do mundo. O Minecraft registra o preset personalizado como experimental e exibe um aviso ao criar o mundo. Em servidor dedicado, use `level-type=skyisland:sky_island` em `server.properties` antes de criar um mundo novo. A Central inicial, em **(0, 99, 0)**, começa no nível 1 com os depósitos vazios. O oceano ocupa Y=14 a Y=38. O Nether e o End usam seus geradores Vanilla. A posição e as camadas dos mundos que já existem seguem os dados salvos nesses mundos.
 
+O Overworld de mundos novos usa exclusivamente o bioma **Sky Island**, com o clima de Planícies, água verde-turquesa e névoa subaquática da mesma tonalidade. Mundos Sky Island criados até a versão 1.0.2 continuam com o bioma salvo, inclusive nos chunks que forem gerados depois da atualização. O Minecraft armazena o bioma no gerador e nos chunks já explorados. A versão 1.0.3 usa os dados salvos para evitar reescrever esses chunks.
+
+Slimes são os únicos monstros que nascem naturalmente no novo bioma. Podem nascer em qualquer altitude durante os ticks diurnos (0 a 11999), sobre terra ou grama, com céu desobstruído e luz artificial zero. O sol não interfere na regra de iluminação. Por padrão, 25% das tentativas elegíveis passam pelo sorteio. A geração natural usa grupos de 1 a 2 e é pausada quando já há dois slimes vivos na vizinhança de 64 blocos. À noite os slimes existentes continuam ativos. Geradores, comandos, ovos de invocação e a divisão de slimes seguem suas próprias regras. Os animais de Planícies, lulas e salmões podem nascer se houver habitat adequado.
+
 ## Desenvolvimento
 
 Use Java 17 e o Gradle Wrapper 8.8. Em Windows, use `gradlew.bat`.
@@ -25,6 +29,7 @@ Use Java 17 e o Gradle Wrapper 8.8. Em Windows, use `gradlew.bat`.
 ```sh
 ./gradlew build
 ./gradlew runGameTestServer
+./gradlew -PskyBiomeTests runGameTestServer
 ./gradlew runClient
 ```
 
@@ -39,5 +44,7 @@ O workflow de CI executa JUnit e GameTests e gera um artefato com o JAR, o SHA-2
 ## Configuração
 
 As opções por mundo ficam em `serverconfig/skyisland-server.toml`. É possível ajustar a entrada por funis, a fila global, o intervalo e o orçamento de blocos e chunks. A capacidade de abastecimento é calculada pela próxima obra. Saldos existentes e excedentes de versões anteriores permanecem disponíveis para uso e retirada.
+
+Em `[naturalSlimes]`, ajuste `probability` entre 0 e 1 e `minGroupSize` e `maxGroupSize` entre 1 e 2. Se o mínimo superar o máximo, o jogo usa o máximo para ambos. A tag de blocos `skyisland:slime_spawnable_on` define as superfícies permitidas.
 
 A proteção usa os hooks do Forge para quebra, explosões e destruição por entidades. Comandos administrativos podem alterar blocos e a proteção de outros mods depende de respeitarem esses hooks. O mod registra a autoria da borda em SavedData e usa um Mixin restrito para detectar alterações físicas de tijolos em chunks carregados, inclusive substituições que passam pelo Minecraft e devolvem o mesmo tipo de bloco depois.

@@ -34,6 +34,11 @@ public final class IslandGameTests {
 
     private IslandGameTests() {}
 
+    @GameTest(template = AREA, batch = "vanilla_spawns", timeoutTicks = 300)
+    public static void superflatSlimePopulation(GameTestHelper test) {
+        BiomeGameTests.compareNaturalPopulation(test, false);
+    }
+
     @GameTest(template = AREA, timeoutTicks = 160)
     public static void storageAndVanillaLevels(GameTestHelper test) {
         ServerLevel world = test.getLevel();

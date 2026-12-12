@@ -6,6 +6,8 @@ final class Settings {
     static final ForgeConfigSpec SPEC;
     static final ForgeConfigSpec.IntValue BLOCKS, INTERVAL, JOBS, CHUNKS;
     static final ForgeConfigSpec.BooleanValue HOPPERS, EFFECTS;
+    static final ForgeConfigSpec.DoubleValue SLIME_SPAWN_PROBABILITY;
+    static final ForgeConfigSpec.IntValue SLIME_MIN_GROUP_SIZE, SLIME_MAX_GROUP_SIZE;
 
     static {
         ForgeConfigSpec.Builder builder = new ForgeConfigSpec.Builder();
@@ -19,6 +21,12 @@ final class Settings {
         CHUNKS = builder.comment("Global limit on new chunk requests per construction tick.")
                 .defineInRange("chunkRequestsPerTick", 2, 1, 8);
         EFFECTS = builder.define("visualEffects", true);
+        builder.pop().push("naturalSlimes");
+        SLIME_SPAWN_PROBABILITY = builder.comment("Chance for an eligible natural spawn in the Sky Island biome.")
+                .defineInRange("probability", 0.25, 0.0, 1.0);
+        SLIME_MIN_GROUP_SIZE = builder.comment("Minimum group size. Capped at maxGroupSize.")
+                .defineInRange("minGroupSize", 1, 1, 2);
+        SLIME_MAX_GROUP_SIZE = builder.defineInRange("maxGroupSize", 2, 1, 2);
         SPEC = builder.build();
     }
 

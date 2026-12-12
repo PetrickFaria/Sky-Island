@@ -19,15 +19,18 @@ mixin {
 }
 
 group = 'io.github.petrickfaria'
-version = '1.0.2'
+version = '1.0.3'
 java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+
+def biomeTests = providers.gradleProperty('skyBiomeTests').isPresent()
+def gameTestDirectory = file(biomeTests ? 'build/skyBiomeTestServer' : 'build/gameTestServer')
 
 minecraft {
     mappings channel: 'official', version: '1.19.2'
     runs {
         configureEach {
             workingDirectory project.file("run/${name}")
-            property 'forge.enabledGameTestNamespaces', 'skyisland'
+            property 'forge.enabledGameTestNamespaces', biomeTests ? 'skyisland_biome' : 'skyisland'
             mods {
                 skyisland { source sourceSets.main }
             }
@@ -35,8 +38,9 @@ minecraft {
         client {}
         server { args '--nogui' }
         gameTestServer {
-            workingDirectory project.file('build/gameTestServer')
+            workingDirectory gameTestDirectory
             args '--world', "tests-${UUID.randomUUID()}"
+            if (biomeTests) args '--spawnPos', '1600,100,1600', '--mixin.config', 'skyisland.gametest.mixins.json'
         }
     }
 }
@@ -55,9 +59,15 @@ dependencies {
 
 tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
 test { useJUnitPlatform() }
+processResources {
+    from('src/main/resources/data/skyisland/structures/test_area.nbt') {
+        into 'data/skyisland_biome/structures'
+    }
+}
 jar {
     archiveBaseName = 'Sky-Island'
-    exclude '**/IslandGameTests*.class', 'data/skyisland/structures/test_area.nbt'
+    exclude '**/IslandGameTests*.class', '**/BiomeGameTests*.class', '**/BiomeGameTestServerMixin.class',
+            'skyisland.gametest.mixins.json', 'data/*/structures/test_area.nbt'
     manifest.attributes('Implementation-Version': project.version, 'MixinConfigs': 'skyisland.mixins.json')
     preserveFileTimestamps = false
     reproducibleFileOrder = true
@@ -66,15 +76,15 @@ jar {
 
 tasks.matching { it.name == 'runGameTestServer' }.configureEach {
     doFirst {
-        // Keep the test area deterministic and avoid terrain obscuring the air-only build sites.
-        def properties = file('build/gameTestServer/server.properties')
-        if (!properties.exists()) {
-            properties.parentFile.mkdirs()
-            properties.text = """level-type=minecraft:flat
+        def properties = new File(gameTestDirectory, 'server.properties')
+        properties.parentFile.mkdirs()
+        properties.text = biomeTests ? """level-type=skyisland:sky_island
+generate-structures=false
+level-seed=72315
+""" : """level-type=minecraft:flat
 generate-structures=false
 level-seed=72315
 generator-settings={"biome":"minecraft:plains","layers":[{"block":"minecraft:bedrock","height":1},{"block":"minecraft:dirt","height":2},{"block":"minecraft:grass_block","height":1}]}
 """
-        }
     }
 }

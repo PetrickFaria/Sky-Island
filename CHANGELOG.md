@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.3
+
+- Bioma Sky Island exclusivo do Overworld de mundos novos do preset, com clima de Planícies, água verde-turquesa e névoa subaquática correspondente.
+- Geração natural de monstros limitada a slimes diurnos, sobre terra ou grama com céu aberto e luz artificial zero. Chance inicial de 25% por tentativa elegível, grupos configuráveis de 1 a 2 e limite local de população.
+- Animais de Planícies, lulas e salmões podem nascer em seus habitats. Geradores de criaturas, ovos, comandos e divisão de slimes seguem suas regras originais.
+- Mundos anteriores mantêm o bioma e o gerador salvos.
+
 ## 1.0.2
 
 - Custos fixos de terra e tijolos de pedra por nível, com saldo e reservas anteriores preservados.
