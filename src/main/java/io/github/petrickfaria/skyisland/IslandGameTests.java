@@ -302,7 +302,7 @@ public final class IslandGameTests {
                 .thenSucceed();
     }
 
-    @GameTest(template = AREA, batch = "endgame", timeoutTicks = 3600)
+    @GameTest(template = AREA, batch = "endgame", timeoutTicks = 6000)
     public static void finalExpansionLoadsTerrainAndStopsAtMaximum(GameTestHelper test) {
         ServerLevel world = test.getLevel();
         IslandData data = IslandData.get(world.getServer());

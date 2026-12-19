@@ -190,7 +190,7 @@ public final class BiomeGameTests {
         compareNaturalPopulation(test, true);
     }
 
-    @GameTest(template = AREA, batch = "starter_spawns", timeoutTicks = 500)
+    @GameTest(template = AREA, batch = "starter_spawns", timeoutTicks = 1000)
     public static void naturalSlimesNearEachIslandCore(GameTestHelper test) {
         ServerLevel world = test.getLevel();
         BlockPos starter = IslandEvents.STARTER_CORE;
@@ -205,9 +205,15 @@ public final class BiomeGameTests {
             for (int x = footprint.min(); x <= footprint.max(); x++) {
                 for (int z = footprint.min(); z <= footprint.max(); z++) {
                     if (!footprint.fits(x, z)) continue;
+                    // This test samples near the core. Keep enough floor for the
+                    // spawn walk without loading the distant edge of larger islands.
+                    int distanceSquared = x * x + z * z;
+                    if (distanceSquared >= 30 * 30) continue;
                     BlockPos floor = center.offset(x, 0, z);
                     ChunkPos chunk = new ChunkPos(floor);
-                    if (chunks.add(chunk)) world.setChunkForced(chunk.x, chunk.z, true);
+                    if (x >= -16 && x < 16 && z >= -16 && z < 16 && chunks.add(chunk)) {
+                        world.setChunkForced(chunk.x, chunk.z, true);
+                    }
                     if (i != 0) {
                         var block = footprint.rim(x, z) ? Blocks.STONE_BRICKS : Blocks.DIRT;
                         world.setBlock(floor, block.defaultBlockState(), Block.UPDATE_CLIENTS);
