@@ -20,7 +20,7 @@ final class IslandMenu extends AbstractContainerMenu {
 
     enum Field {
         LEVEL, XP, DIRT, BRICKS, NEED_DIRT, NEED_BRICKS, STATUS, CURSOR, TOTAL, FLAGS, SUPPLIED_DIRT, SUPPLIED_BRICKS,
-        STEP, DIAMETER, NEXT_DIAMETER
+        STEP, DIAMETER, NEXT_DIAMETER, PROGRESS
     }
 
     private final BlockPos pos;
@@ -119,16 +119,27 @@ final class IslandMenu extends AbstractContainerMenu {
         set(Field.FLAGS, (island.linked ? LINKED : 0) | (busy ? BUSY : 0) | (canExpand ? CAN_EXPAND : 0)
                 | (creative ? CREATIVE : 0));
         if (busy) {
-            var plan = job.plan.cells();
             set(Field.CURSOR, job.cursor);
-            set(Field.TOTAL, plan.size());
-            int step = job.authorized && job.cursor == 0 ? island.footprint().diameter()
-                    : plan.get(Math.min(job.cursor - (job.authorized ? 1 : 0), plan.size() - 1)).diameter();
-            set(Field.STEP, step);
+            if (job.preparation != null) {
+                set(Field.TOTAL, job.preparation.totalCells);
+                set(Field.STEP, job.plan.target().diameter());
+                int scanned = 1000 * job.cursor / job.preparation.totalCells;
+                int elapsed = Math.min(ExpansionPreparation.MIN_TICKS,
+                        world.getServer().getTickCount() - job.checkStartedAt);
+                set(Field.PROGRESS, Math.min(scanned, Math.min(999, 1000 * elapsed / ExpansionPreparation.MIN_TICKS)));
+            } else {
+                var plan = job.plan.cells();
+                set(Field.TOTAL, plan.size());
+                set(Field.PROGRESS, 1000 * job.cursor / plan.size());
+                int step = job.authorized && job.cursor == 0 ? island.footprint().diameter()
+                        : plan.get(Math.min(job.cursor - (job.authorized ? 1 : 0), plan.size() - 1)).diameter();
+                set(Field.STEP, step);
+            }
         } else {
             set(Field.CURSOR, 0);
             set(Field.TOTAL, 0);
             set(Field.STEP, 0);
+            set(Field.PROGRESS, 0);
         }
     }
 
@@ -168,7 +179,7 @@ final class IslandMenu extends AbstractContainerMenu {
                 }
                 offered = null;
                 offeredJob = null;
-                if (!IslandConstruction.request(world, data, island, null, player)) return false;
+                IslandConstruction.authorize(world, data, island, player.isCreative());
             }
             case DETACH, RELINK -> {
                 if ((island.job != null && !island.job.ready) || island.level == 0
@@ -217,9 +228,9 @@ final class IslandMenu extends AbstractContainerMenu {
             offerExpansion(player, island, current);
             return true;
         }
-        boolean authorized = IslandConstruction.request(world, data, island, approved, player);
+        IslandConstruction.authorize(world, data, island, player.isCreative());
         refresh();
-        return authorized;
+        return true;
     }
 
     private static boolean depositXp(Player player, IslandData.Island island) {

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.11
+
+- A preparação da expansão usa um orçamento separado da construção e verifica as posições afetadas em lotes por chunk, incluindo a borda antiga. A barra dura pelo menos 100 ticks e só libera a expansão quando as verificações terminam, em Criativo e Sobrevivência.
+- A confirmação verifica novamente as condições da expansão e leva em conta alterações de blocos e entidades após a vistoria. Instale a 1.0.11 no cliente e no servidor ao jogar em multiplayer.
+
 ## 1.0.10
 
 - A geração ambiental do bioma Sky Island procura posições perto do jogador em chunks ativos. Slimes podem nascer naturalmente na ilha inicial, inclusive nas proximidades do ponto de nascimento.

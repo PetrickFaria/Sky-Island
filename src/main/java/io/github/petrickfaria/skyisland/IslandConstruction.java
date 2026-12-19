@@ -31,12 +31,11 @@ final class IslandConstruction {
     private static final int FLAGS = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
     static final int STAGE_TICKS = 50;
 
-    // Holds at most one explicitly requested chunk per job. Expiration also
-    // releases abandoned requests if the dimension or job no longer ticks.
+    // Expiration releases abandoned requests if the dimension no longer ticks.
     private static final TicketType<UUID> CONSTRUCTION = TicketType.create(
             "skyisland_construction", Comparator.<UUID>naturalOrder(), 2500);
 
-    private record ChunkRequest(ServerLevel level, long position) {}
+    record ChunkRequest(ServerLevel level, long position) {}
 
     private IslandConstruction() {}
 
@@ -71,6 +70,8 @@ final class IslandConstruction {
             if (!hasBuildSlot(data)) state = Status.BUSY;
             else if (job == null) {
                 data.beginCheck(island);
+                island.job.checkStartedAt = level.getServer().getTickCount();
+                if (island.level > 0) island.job.preparation = new ExpansionPreparation(island);
                 state = Status.CHECKING;
             }
         } else if (job != null) {
@@ -101,7 +102,7 @@ final class IslandConstruction {
         boolean creative = player != null && player.isCreative();
         var current = review(level, data, island, creative);
         if (current == null || (approved == null ? !current.empty() : current.hasNewObstacles(approved))) return false;
-        authorize(level, data, island, island.job, creative);
+        authorize(level, data, island, creative);
         return true;
     }
 
@@ -153,23 +154,48 @@ final class IslandConstruction {
     }
 
     static void tick(MinecraftServer server) {
-        if (server.getTickCount() % Settings.INTERVAL.get() != 0) return;
         IslandData data = IslandData.get(server);
         var active = new ArrayList<IslandData.Island>();
+        var preparing = new ArrayList<IslandData.Island>();
         for (IslandData.Island island : data.islands()) {
-            if (island.job != null && !island.job.ready) active.add(island);
+            if (island.job == null || island.job.ready) continue;
+            if (island.job.preparation == null) active.add(island);
+            else preparing.add(island);
         }
-        if (active.isEmpty()) return;
-        int budget = Settings.BLOCKS.get();
-        int first = Math.floorMod(data.schedulerCursor++, active.size());
+        if (active.isEmpty() && preparing.isEmpty()) return;
         Set<ChunkRequest> requests = new HashSet<>();
+        int first = data.schedulerCursor++;
+        if (server.getTickCount() % Settings.INTERVAL.get() == 0) {
+            advanceJobs(server, data, active, Settings.BLOCKS.get(), first, requests);
+        }
+        advanceJobs(server, data, preparing, ExpansionPreparation.CELLS_PER_TICK, first, requests);
+    }
+
+    private static void advanceJobs(MinecraftServer server, IslandData data, List<IslandData.Island> active, int budget,
+                                    int first, Set<ChunkRequest> requests) {
         for (int i = 0; i < active.size() && budget > 0; i++) {
-            IslandData.Island island = active.get((first + i) % active.size());
+            IslandData.Island island = active.get(Math.floorMod(first + i, active.size()));
             ServerLevel level = server.getLevel(ResourceKey.create(Registry.DIMENSION_REGISTRY, island.address.dimension()));
             if (level == null || island.job == null || island.job.nextRetry > server.getTickCount()) continue;
             int max = Math.max(1, budget / (active.size() - i));
-            budget -= advance(level, data, island, max, requests);
+            budget -= island.job.preparation == null ? advance(level, data, island, max, requests)
+                    : advancePreparation(level, data, island, max, requests);
         }
+    }
+
+    private static int advancePreparation(ServerLevel world, IslandData data, IslandData.Island island, int budget,
+                                          Set<ChunkRequest> requests) {
+        var job = island.job;
+        BlockPos center = island.address.core();
+        if (world.hasChunkAt(center) && !world.getBlockState(center).is(SkyIsland.CORE.get())) {
+            return blocked(data, island, Status.MISSING_CORE, 0, world);
+        }
+        int inspected = job.preparation.scan(world, island, budget, requests);
+        if (job.preparation.complete() && world.getServer().getTickCount() - job.checkStartedAt >= ExpansionPreparation.MIN_TICKS
+                && available(world, island, center, requests)) {
+            completeCheck(world, data, island, job);
+        }
+        return inspected;
     }
 
     private static int advance(ServerLevel world, IslandData data, IslandData.Island island, int budget,
@@ -188,7 +214,7 @@ final class IslandConstruction {
             var cell = plan.get(job.cursor);
             BlockPos pos = center.offset(cell.x(), cell.y(), cell.z());
             if (!available(world, island, pos, requests)
-                    || ((job.authorized || island.level > 0) && !world.areEntitiesLoaded(ChunkPos.asLong(pos)))) {
+                    || (job.authorized && !world.areEntitiesLoaded(ChunkPos.asLong(pos)))) {
                 island.status = Status.WAITING_CHUNK;
                 return attempted;
             }
@@ -196,17 +222,7 @@ final class IslandConstruction {
             BlockState existing = world.getBlockState(pos);
             if (!valid(world, pos)) return blocked(data, island, Status.LIMITS, attempted, world);
             if (!job.authorized) {
-                if (island.level > 0) ExpansionObstacles.scanChunk(world, island, job, new ChunkPos(pos));
-                if (cell.material() == Material.OLD_RIM) {
-                    if (existing.is(Blocks.STONE_BRICKS) && island.rim.get(cell.rimIndex())) {
-                        job.reusable.set(cell.rimIndex());
-                    } else if (island.rim.get(cell.rimIndex())) {
-                        island.rim.clear(cell.rimIndex());
-                        data.setDirty();
-                    }
-                } else if (island.level > 0) {
-                    recordObstacle(island, job, pos, existing);
-                } else if (!existing.isAir()) {
+                if (!existing.isAir()) {
                     island.obstruction = pos;
                     return blocked(data, island, Status.OCCUPIED, attempted, world);
                 }
@@ -244,20 +260,33 @@ final class IslandConstruction {
         var chunks = level.getChunkSource();
         var chunk = new ChunkPos(pos);
         if (chunks.getChunkNow(chunk.x, chunk.z) != null) return true;
-        var key = new ChunkRequest(level, chunk.toLong());
-        if (requests.size() < Settings.CHUNKS.get() && requests.add(key)) {
-            if (!chunk.equals(island.job.ticket)) releaseTicket(level, island);
-            chunks.addRegionTicket(CONSTRUCTION, chunk, 0, island.id);
+        if (requestChunk(level, island, chunk, requests)) {
+            if (island.job.ticket != null && !chunk.equals(island.job.ticket)) {
+                removeChunkRequest(level, island, island.job.ticket);
+            }
             island.job.ticket = chunk;
         }
         return false;
     }
 
+    static boolean requestChunk(ServerLevel world, IslandData.Island island, ChunkPos chunk, Set<ChunkRequest> requests) {
+        if (requests.size() >= Settings.CHUNKS.get() || !requests.add(new ChunkRequest(world, chunk.toLong()))) return false;
+        world.getChunkSource().addRegionTicket(CONSTRUCTION, chunk, 0, island.id);
+        return true;
+    }
+
+    static void removeChunkRequest(ServerLevel world, IslandData.Island island, ChunkPos chunk) {
+        world.getChunkSource().removeRegionTicket(CONSTRUCTION, chunk, 0, island.id);
+    }
+
     static void releaseTicket(ServerLevel world, IslandData.Island island) {
-        if (island.job != null && island.job.ticket != null) {
-            world.getChunkSource().removeRegionTicket(CONSTRUCTION, island.job.ticket, 0, island.id);
-            island.job.ticket = null;
+        var job = island.job;
+        if (job == null) return;
+        if (job.ticket != null) {
+            removeChunkRequest(world, island, job.ticket);
+            job.ticket = null;
         }
+        if (job.preparation != null) job.preparation.releaseTickets(world, island);
     }
 
     private static int blocked(IslandData data, IslandData.Island island, Status status, int attempts, ServerLevel world) {
@@ -284,12 +313,13 @@ final class IslandConstruction {
             return;
         }
         releaseTicket(world, island);
+        job.preparation = null;
         job.ready = true;
         island.status = Status.READY;
     }
 
-    private static void authorize(ServerLevel world, IslandData data, IslandData.Island island, IslandData.Job job,
-                                  boolean creative) {
+    static void authorize(ServerLevel world, IslandData data, IslandData.Island island, boolean creative) {
+        var job = island.job;
         IslandCosts cost = costs(island);
         job.reusable.and(island.rim);
         job.xp = creative ? 0 : IslandShape.XP_COST;

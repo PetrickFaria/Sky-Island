@@ -66,6 +66,19 @@ final class IslandShape {
             return !fits(x - 1, z) || !fits(x + 1, z) || !fits(x, z - 1) || !fits(x, z + 1);
         }
 
+        // A nonempty row contains z=0 and is contiguous, including in the
+        // offset legacy layout. Find either end without visiting its interior.
+        int rowEdge(int x, int sign) {
+            int inside = 0;
+            int outside = (sign < 0 ? -min() : max()) + 1;
+            while (outside - inside > 1) {
+                int middle = (outside + inside) / 2;
+                if (fits(x, sign * middle)) inside = middle;
+                else outside = middle;
+            }
+            return sign * inside;
+        }
+
         private boolean insideDisk(int x, int z, int radius) {
             // With integer block centers, floor((radius + 0.5)^2) is radius^2 + radius.
             int threshold = radius * radius + (layout == Layout.HALF_BLOCK || layout == Layout.THIN_RIM ? radius : 0);
@@ -117,10 +130,12 @@ final class IslandShape {
         int xMax = Math.min(first.max(), dx + second.max());
         int zMin = Math.max(first.min(), dz + second.min());
         int zMax = Math.min(first.max(), dz + second.max());
+        if (zMin > zMax) return false;
         for (int x = xMin; x <= xMax; x++) {
-            for (int z = zMin; z <= zMax; z++) {
-                if (first.fits(x, z) && second.fits(x - dx, z - dz)) return true;
-            }
+            int otherX = x - dx;
+            if (!first.fits(x, 0) || !second.fits(otherX, 0)) continue;
+            if (first.rowEdge(x, -1) <= dz + second.rowEdge(otherX, 1)
+                    && dz + second.rowEdge(otherX, -1) <= first.rowEdge(x, 1)) return true;
         }
         return false;
     }
@@ -147,12 +162,14 @@ final class IslandShape {
             Footprint step = new Footprint(width, target.layout());
             List<Cell> ring = new ArrayList<>();
             for (int x = step.min(); x <= step.max(); x++) {
-                for (int z = step.min(); z <= step.max(); z++) {
-                    if (!step.fits(x, z) || previous.fits(x, z)) continue;
-                    ring.add(new Cell(x, -10, z, Material.BRICKS, width));
-                    for (int y = -9; y < 0; y++) ring.add(new Cell(x, y, z, Material.DIRT, width));
-                    if ((x != 0 || z != 0) && !target.rim(x, z)) ring.add(new Cell(x, 0, z, Material.DIRT, width));
+                if (!step.fits(x, 0)) continue;
+                int left = step.rowEdge(x, -1);
+                int right = step.rowEdge(x, 1);
+                if (previous.fits(x, 0)) {
+                    appendRow(ring, target, width, x, left, Math.min(right, previous.rowEdge(x, -1) - 1));
+                    left = Math.max(left, previous.rowEdge(x, 1) + 1);
                 }
+                appendRow(ring, target, width, x, left, right);
             }
             appendByChunk(cells, ring);
             previous = step;
@@ -160,6 +177,14 @@ final class IslandShape {
         appendRim(cells, plan.source(), target.diameter(), Material.OLD_RIM);
         appendRim(cells, target, target.diameter(), Material.NEW_RIM);
         return List.copyOf(cells);
+    }
+
+    private static void appendRow(List<Cell> ring, Footprint target, int width, int x, int left, int right) {
+        for (int z = left; z <= right; z++) {
+            ring.add(new Cell(x, -10, z, Material.BRICKS, width));
+            for (int y = -9; y < 0; y++) ring.add(new Cell(x, y, z, Material.DIRT, width));
+            if ((x != 0 || z != 0) && !target.rim(x, z)) ring.add(new Cell(x, 0, z, Material.DIRT, width));
+        }
     }
 
     private static void appendRim(List<Cell> cells, Footprint footprint, int target, Material material) {

@@ -136,7 +136,7 @@ final class IslandScreen extends AbstractContainerScreen<IslandMenu> {
         int total = menu.get(Field.TOTAL);
         if (total > 0) {
             fill(pose, x + 8, y + 101, x + 240, y + 103, 0xff555555);
-            int bar = (int) (232L * menu.get(Field.CURSOR) / total);
+            int bar = 232 * menu.get(Field.PROGRESS) / 1000;
             fill(pose, x + 8, y + 101, x + 8 + bar, y + 103, 0xff268b86);
         }
     }

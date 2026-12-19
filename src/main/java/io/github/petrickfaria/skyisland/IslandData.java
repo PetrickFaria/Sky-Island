@@ -15,6 +15,7 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
@@ -77,11 +78,13 @@ final class IslandData extends SavedData {
         int cursor, dirt, bricks, xp;
         long stageAt;
         ChunkPos ticket;
+        ExpansionPreparation preparation;
+        int checkStartedAt;
         long nextRetry;
         BitSet reusable = new BitSet();
         BitSet newRim = new BitSet();
         final Map<BlockPos, Block> obstacles = new LinkedHashMap<>();
-        final Map<ChunkPos, Map<UUID, ExpansionObstacles.ObjectInPath>> scannedEntities = new LinkedHashMap<>();
+        final Map<UUID, ExpansionObstacles.ScannedEntity> scannedEntities = new LinkedHashMap<>();
 
         Job(Island island, int target, Layout layout) {
             this.target = target;
@@ -116,6 +119,13 @@ final class IslandData extends SavedData {
     }
 
     void endCheck(Island island) { checking.remove(island); }
+
+    void entityLeft(ServerLevel world, Entity entity) {
+        for (Island island : checking) {
+            if (island.level == 0 || !island.address.dimension().equals(world.dimension().location())) continue;
+            ExpansionObstacles.entityLeft(island, island.job, entity);
+        }
+    }
 
     void blockChanged(ServerLevel level, BlockPos pos, BlockState previous, BlockState next) {
         if (checking.isEmpty()) return;

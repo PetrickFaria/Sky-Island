@@ -315,6 +315,46 @@ public final class IslandGameTests {
                 .thenSucceed();
     }
 
+    @GameTest(template = AREA, batch = "preparation_time", timeoutTicks = 280)
+    public static void expansionPreparationHasMinimumAndRechecksLateObstacles(GameTestHelper test) {
+        var world = test.getLevel();
+        var data = IslandData.get(world.getServer());
+        BlockPos center = test.absolutePos(new BlockPos(30, 18, 30));
+        var island = core(world, center);
+        island.level = 1;
+        island.linked = true;
+        fund(island);
+        var player = player(test, center);
+        var menu = new IslandMenu(1, player.getInventory(), center, (IslandCoreEntity) world.getBlockEntity(center));
+        var job = island.job;
+        int cells = job.plan.cells().size();
+        BlockPos chest = center.east(21).below(2);
+
+        test.startSequence()
+                .thenWaitUntil(() -> check(test, job.cursor == cells, "preparation did not scan the expansion"))
+                .thenExecute(() -> {
+                    menu.broadcastChanges();
+                    check(test, world.getServer().getTickCount() - job.checkStartedAt < ExpansionPreparation.MIN_TICKS
+                            && (menu.get(IslandMenu.Field.FLAGS) & IslandMenu.CAN_EXPAND) == 0
+                            && menu.get(IslandMenu.Field.PROGRESS) < 1000
+                            && !menu.clickMenuButton(player, IslandMenu.EXPAND),
+                            "an early check exposed expansion before the 100-tick minimum");
+                    world.setBlockAndUpdate(chest, Blocks.CHEST.defaultBlockState());
+                })
+                .thenWaitUntil(() -> awaitExpansionButton(test, menu))
+                .thenExecute(() -> {
+                    check(test, world.getServer().getTickCount() - job.checkStartedAt
+                                    <= ExpansionPreparation.MIN_TICKS + 1
+                            && menu.clickMenuButton(player, IslandMenu.EXPAND)
+                            && menu.expansionPreview(island).rows().contains(
+                                    new ExpansionObstacles.Row(Blocks.CHEST.getDescriptionId(), false, 1))
+                            && !job.authorized && island.xp == IslandShape.XP_COST,
+                            "on-time preparation missed a chest added after scanning");
+                    IslandConstruction.cancelCheck(world, data, island);
+                })
+                .thenSucceed();
+    }
+
     @GameTest(template = AREA, batch = "endgame", timeoutTicks = 6000)
     public static void finalExpansionLoadsTerrainAndStopsAtMaximum(GameTestHelper test) {
         ServerLevel world = test.getLevel();
@@ -327,17 +367,26 @@ public final class IslandGameTests {
         IslandCoreBlock.setLocked(world, pos, true);
         fund(island);
         start(test, world, data, island);
+        var preflight = island.job;
+        int[] preparationTicks = {-1};
         boolean[] sawUnloaded = {false};
         boolean[] sawPartial = {false};
         test.startSequence()
                 .thenWaitUntil(() -> {
                     sawUnloaded[0] |= island.status == IslandData.Status.WAITING_CHUNK;
+                    if (island.job == preflight && preflight.authorized && preparationTicks[0] == -1) {
+                        preparationTicks[0] = world.getServer().getTickCount() - preflight.checkStartedAt;
+                    }
                     sawPartial[0] |= island.job != null && island.job.authorized
                             && island.job.cursor > 0 && island.level == 32;
                     check(test, island.level == 33, "large expansion incomplete: " + island.status);
                 })
                 .thenExecute(() -> {
                     check(test, sawUnloaded[0] && sawPartial[0], "large build was not batched or did not acquire chunks");
+                    check(test, preparationTicks[0] >= ExpansionPreparation.MIN_TICKS,
+                            "cold expansion was authorized before its preparation completed");
+                    com.mojang.logging.LogUtils.getLogger().info("Level 32 preparation with cold chunks: {} ticks",
+                            preparationTicks[0]);
                     checkEdges(test, world, pos, 175);
                     check(test, world.getBlockState(pos.below()).isAir(), "old interior was rebuilt");
                     IslandConstruction.prepare(world, data, island);
