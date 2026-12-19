@@ -1,15 +1,15 @@
 # Sky Island
 
-Mod para Minecraft Java Edition 1.19.2 com Forge 43.5.0 e Java 17. A Central da Ilha constrói ilhas cilíndricas de 11 camadas, com 31 blocos de diâmetro no nível 1 e até 351 no nível 33. A interface está disponível em português brasileiro e inglês americano.
+Mod para Minecraft Java Edition 1.19.2 com Forge 43.5.0 e Java 17. A Central da Ilha constrói ilhas cilíndricas de 11 camadas. A superfície de terra tem raio de 15 blocos no nível 1 e de 175 no nível 33. A borda externa de tijolos de pedra acrescenta um bloco ao raio, resultando em diâmetros de 33 a 353 blocos. A interface está disponível em português brasileiro e inglês americano.
 
 ## Instalação
 
-Coloque `Sky-Island-1.0.5.jar` na pasta `mods` de uma instância com Forge 43.5.0. Use o mesmo JAR no cliente e no servidor dedicado. Para atualizar o mod em um mundo em uso, faça uma cópia do mundo primeiro.
+Coloque `Sky-Island-1.0.6.jar` na pasta `mods` de uma instância com Forge 43.5.0. Use o mesmo JAR no cliente e no servidor dedicado. Para atualizar o mod em um mundo em uso, faça uma cópia do mundo primeiro.
 
 ## Central da Ilha
 
 - Fabrique a Central com quatro obsidianas nos cantos, dois tijolos de pedra acima e abaixo do centro, dois lingotes de ferro aos lados e um bloco de redstone no centro. Com comandos habilitados, `/give @s skyisland:island_core` também dá o bloco.
-- Posicione a Central onde a superfície deverá ficar. Deixe livres a área circular de 31 blocos de diâmetro e as dez camadas abaixo. A Central começará no nível 0.
+- Posicione a Central onde a superfície deverá ficar. Deixe livres a área circular de 33 blocos de diâmetro e as dez camadas abaixo. A Central começará no nível 0.
 - Abra a interface com o botão direito. Insira terra e tijolos de pedra diretamente, com Shift ou por funis. Use **Depositar XP** quando possuir todos os níveis que faltam. A ativação e cada expansão custam 5 níveis de XP. A ativação exige 100 blocos de terra e 25 tijolos de pedra. Cada nível acrescenta 50 terras e 25 tijolos ao próximo custo. Cada slot mostra quanto falta, aceita só essa quantidade e fica colorido quando o material está pronto.
 - A Central verifica o terreno e o território. Depois que a verificação liberar o botão, clique em **Ativar Ilha** ou **Expandir Ilha**. Uma expansão regular aumenta o raio em cinco blocos, um bloco por etapa separada por pelo menos 50 ticks. O carregamento de chunks e o limite de blocos por tick podem prolongar uma etapa. Durante a expansão a Central mantém a borda antiga até a etapa final e preserva os blocos e escavações da área antiga.
 - No modo Criativo, a Central libera a ativação e a expansão gratuitamente. O servidor usa o modo de jogo atual na autorização. Confirmações de obstáculos, território e etapas de construção também se aplicam ao Criativo.

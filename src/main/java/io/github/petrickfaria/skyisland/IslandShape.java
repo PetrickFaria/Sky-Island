@@ -9,25 +9,37 @@ import java.util.Map;
 final class IslandShape {
     static final int HEIGHT = 11;
     static final int MAX_LEVEL = 33;
-    static final int MAX_RADIUS = 175;
+    static final int MAX_RADIUS = 176;
     static final int XP_COST = 5;
 
     // Keep the exact coordinate-to-bit mapping used by existing worlds.
-    private static final int RIM_STRIDE = 351;
+    private static final int PREVIOUS_RADIUS = 175;
+    private static final int PREVIOUS_WIDTH = 2 * PREVIOUS_RADIUS + 1;
+    private static final int OUTER_WIDTH = 2 * MAX_RADIUS + 1;
+    private static final int OUTER_BITS = PREVIOUS_WIDTH * PREVIOUS_WIDTH;
     private static final Map<Plan, List<Cell>> PLANS = new LinkedHashMap<>(8, 0.75f, true);
 
     enum Material { DIRT, BRICKS, OLD_RIM, NEW_RIM }
+    enum Layout { LEGACY, CENTERED, OUTER_RIM }
+
     record Cell(int x, int y, int z, Material material, int diameter) {
-        int rimIndex() { return (x + MAX_RADIUS) * RIM_STRIDE + z + MAX_RADIUS; }
+        int rimIndex() {
+            // Append the new perimeter after the existing grid, keeping both saved masks compatible.
+            if (x == -MAX_RADIUS) return OUTER_BITS + z + MAX_RADIUS;
+            if (x == MAX_RADIUS) return OUTER_BITS + OUTER_WIDTH + z + MAX_RADIUS;
+            if (z == -MAX_RADIUS) return OUTER_BITS + 2 * OUTER_WIDTH + x + PREVIOUS_RADIUS;
+            if (z == MAX_RADIUS) return OUTER_BITS + 2 * OUTER_WIDTH + PREVIOUS_WIDTH + x + PREVIOUS_RADIUS;
+            return (x + PREVIOUS_RADIUS) * PREVIOUS_WIDTH + z + PREVIOUS_RADIUS;
+        }
     }
 
-    record Footprint(int diameter, boolean legacy) {
+    record Footprint(int diameter, Layout layout) {
         int min() { return -diameter / 2; }
         int max() { return (diameter - 1) / 2; }
 
         boolean fits(int x, int z) {
             if (diameter <= 0 || x < min() || x > max() || z < min() || z > max()) return false;
-            if (!legacy) return x * x + z * z <= max() * max();
+            if (layout != Layout.LEGACY) return x * x + z * z <= max() * max();
 
             // Reproduce the old symmetric odd and offset even disks, including
             // the extra diagonal cells held by the old territory.
@@ -39,7 +51,12 @@ final class IslandShape {
         }
 
         boolean rim(int x, int z) {
-            return fits(x, z) && (!fits(x - 1, z) || !fits(x + 1, z) || !fits(x, z - 1) || !fits(x, z + 1));
+            if (!fits(x, z)) return false;
+            if (layout == Layout.OUTER_RIM) {
+                int dirtRadius = max() - 1;
+                return x * x + z * z > dirtRadius * dirtRadius;
+            }
+            return !fits(x - 1, z) || !fits(x + 1, z) || !fits(x, z - 1) || !fits(x, z + 1);
         }
     }
 
@@ -60,10 +77,20 @@ final class IslandShape {
 
     private IslandShape() {}
 
-    static int diameter(int level) { return level == 0 ? 0 : 21 + 10 * level; }
+    static int diameter(int level) { return level == 0 ? 0 : 2 * (15 + 5 * (level - 1) + 1) + 1; }
 
-    static Footprint footprint(int level, boolean legacy) {
-        return new Footprint(level == 0 ? 0 : legacy ? 20 + 5 * level : diameter(level), level != 0 && legacy);
+    static Footprint footprint(int level) {
+        return footprint(level, Layout.OUTER_RIM);
+    }
+
+    static Footprint footprint(int level, Layout layout) {
+        if (level == 0) return new Footprint(0, Layout.OUTER_RIM);
+        int width = switch (layout) {
+            case LEGACY -> 20 + 5 * level;
+            case CENTERED -> 21 + 10 * level;
+            case OUTER_RIM -> diameter(level);
+        };
+        return new Footprint(width, layout);
     }
 
     private static boolean legacyDisk(int diameter, int x, int z) {
@@ -85,25 +112,26 @@ final class IslandShape {
         return false;
     }
 
-    static Plan plan(Footprint source, int targetLevel, boolean legacy) {
-        if (targetLevel < 1 || targetLevel > (legacy ? 66 : MAX_LEVEL)) {
+    static Plan plan(Footprint source, int targetLevel, Layout layout) {
+        if (targetLevel < 1 || targetLevel > (layout == Layout.LEGACY ? 66 : MAX_LEVEL)) {
             throw new IllegalArgumentException("Invalid target level");
         }
-        return new Plan(source, footprint(targetLevel, legacy));
+        return new Plan(source, footprint(targetLevel, layout));
     }
 
     static List<Cell> plan(int targetLevel) {
-        return plan(footprint(targetLevel - 1, false), targetLevel, false).cells();
+        return plan(footprint(targetLevel - 1), targetLevel, Layout.OUTER_RIM).cells();
     }
 
     private static List<Cell> createPlan(Plan plan) {
         Footprint previous = plan.source();
         Footprint target = plan.target();
+        boolean legacy = target.layout() == Layout.LEGACY;
         int first = previous.diameter() == 0 ? target.diameter()
-                : target.legacy() ? previous.diameter() + 1 : 2 * (previous.diameter() / 2 + 1) + 1;
+                : legacy ? previous.diameter() + 1 : 2 * (previous.diameter() / 2 + 1) + 1;
         List<Cell> cells = new ArrayList<>();
-        for (int width = first; width <= target.diameter(); width += target.legacy() ? 1 : 2) {
-            Footprint step = new Footprint(width, target.legacy());
+        for (int width = first; width <= target.diameter(); width += legacy ? 1 : 2) {
+            Footprint step = new Footprint(width, target.layout());
             List<Cell> ring = new ArrayList<>();
             for (int x = step.min(); x <= step.max(); x++) {
                 for (int z = step.min(); z <= step.max(); z++) {

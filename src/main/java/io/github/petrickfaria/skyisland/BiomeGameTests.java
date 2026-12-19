@@ -200,7 +200,7 @@ public final class BiomeGameTests {
         List<Set<ChunkPos>> platforms = new ArrayList<>();
         for (int i = 0; i < levels.length; i++) {
             BlockPos center = centers.get(i);
-            var footprint = IslandShape.footprint(levels[i], false);
+            var footprint = IslandShape.footprint(levels[i]);
             Set<ChunkPos> chunks = new LinkedHashSet<>();
             for (int x = footprint.min(); x <= footprint.max(); x++) {
                 for (int z = footprint.min(); z <= footprint.max(); z++) {
@@ -225,9 +225,10 @@ public final class BiomeGameTests {
         check(test, world.getBlockState(starter).is(SkyIsland.CORE.get())
                 && IslandData.get(world.getServer()).find(world, starter).level == 1, "automatic level-one island is missing");
         for (var direction : List.of(Direction.NORTH, Direction.SOUTH, Direction.EAST, Direction.WEST)) {
-            check(test, world.getBlockState(starter.relative(direction, 15)).is(Blocks.STONE_BRICKS)
-                            && world.isEmptyBlock(starter.relative(direction, 16))
-                            && world.getBlockState(starter.relative(direction, 15).below(10)).is(Blocks.STONE_BRICKS),
+            check(test, world.getBlockState(starter.relative(direction, 15)).is(Blocks.DIRT)
+                            && world.getBlockState(starter.relative(direction, 16)).is(Blocks.STONE_BRICKS)
+                            && world.isEmptyBlock(starter.relative(direction, 17))
+                            && world.getBlockState(starter.relative(direction, 16).below(10)).is(Blocks.STONE_BRICKS),
                     "initial radius or height differs at " + direction);
         }
         test.startSequence().thenWaitUntil(() -> {

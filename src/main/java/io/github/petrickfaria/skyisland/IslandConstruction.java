@@ -133,7 +133,7 @@ final class IslandConstruction {
         if (island.level >= IslandShape.MAX_LEVEL) return Status.MAX;
         if (island.level != 0 && !island.linked) return Status.DETACHED;
         if (!world.getBlockState(island.address.core()).is(SkyIsland.CORE.get())) return Status.MISSING_CORE;
-        var target = IslandShape.footprint(island.next(), false);
+        var target = IslandShape.footprint(island.next());
         BlockPos center = island.address.core();
         if (!valid(world, center.offset(target.min(), 1 - IslandShape.HEIGHT, target.min()))
                 || !valid(world, center.offset(target.max(), 0, target.max()))) return Status.LIMITS;
@@ -343,7 +343,7 @@ final class IslandConstruction {
 
     private static void finish(ServerLevel world, IslandData data, IslandData.Island island, IslandData.Job job) {
         island.level = job.target;
-        island.legacyShape = job.plan.target().legacy();
+        island.layout = job.plan.target().layout();
         island.rim = job.newRim;
         // Older authorized jobs already paid their original quote. Refund only unused
         // parts of that reservation, without drawing from the current stock a second time.
@@ -376,6 +376,7 @@ final class IslandConstruction {
         }
         world.setBlock(center, SkyIsland.CORE.get().defaultBlockState().setValue(IslandCoreBlock.LOCKED, true), FLAGS);
         island.level = 1;
+        island.layout = IslandShape.Layout.OUTER_RIM;
         island.linked = true;
         data.markStarter();
     }

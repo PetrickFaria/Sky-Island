@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.6
+
+- A superfície de terra começa com raio de 15 blocos. A borda de tijolos de pedra ocupa o anel externo de raio 16. As nove camadas de terra e a base acompanham a borda. No nível 33, a ilha tem 353 × 353 × 11 blocos.
+- O território inclui a borda externa. A próxima expansão de uma ilha existente cresce a partir do seu limite salvo, preservando construções e escavações. Obras já autorizadas retomam o plano gravado.
+
 ## 1.0.5
 
 - Ilha inicial com raio de 15 blocos. Cada evolução acrescenta 5 blocos de raio, em etapas simétricas. O limite é o nível 33, com raio de 175 blocos.

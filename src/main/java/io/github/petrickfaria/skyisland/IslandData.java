@@ -20,6 +20,8 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.saveddata.SavedData;
 
+import io.github.petrickfaria.skyisland.IslandShape.Layout;
+
 final class IslandData extends SavedData {
     static final String TOKEN = "SkyIslandStorage";
     private final Map<Address, Island> islands = new LinkedHashMap<>();
@@ -44,7 +46,8 @@ final class IslandData extends SavedData {
         final Address address;
         final UUID id;
         int level, dirt, bricks, xp;
-        boolean linked, legacyShape;
+        boolean linked;
+        Layout layout = Layout.OUTER_RIM;
         BitSet rim = new BitSet();
         Job job;
         BlockPos obstruction;
@@ -62,7 +65,7 @@ final class IslandData extends SavedData {
         }
 
         int next() { return level + 1; }
-        IslandShape.Footprint footprint() { return IslandShape.footprint(level, legacyShape); }
+        IslandShape.Footprint footprint() { return IslandShape.footprint(level, layout); }
         IslandShape.Footprint territory() { return job != null && job.authorized ? job.plan.target() : footprint(); }
     }
 
@@ -80,9 +83,9 @@ final class IslandData extends SavedData {
         final Map<BlockPos, Block> obstacles = new LinkedHashMap<>();
         final Map<ChunkPos, Map<UUID, ExpansionObstacles.ObjectInPath>> scannedEntities = new LinkedHashMap<>();
 
-        Job(Island island, int target, boolean legacyPlan) {
+        Job(Island island, int target, Layout layout) {
             this.target = target;
-            this.plan = IslandShape.plan(island.footprint(), target, legacyPlan);
+            this.plan = IslandShape.plan(island.footprint(), target, layout);
         }
     }
 
@@ -108,7 +111,7 @@ final class IslandData extends SavedData {
     Island find(ServerLevel level, BlockPos pos) { return islands.get(Address.at(level, pos)); }
 
     void beginCheck(Island island) {
-        island.job = new Job(island, island.next(), false);
+        island.job = new Job(island, island.next(), Layout.OUTER_RIM);
         checking.add(island);
     }
 
@@ -181,7 +184,7 @@ final class IslandData extends SavedData {
     }
 
     boolean conflicts(Island island, int target) {
-        var footprint = IslandShape.footprint(target, false);
+        var footprint = IslandShape.footprint(target);
         BlockPos center = island.address.core();
         for (Island other : islands.values()) {
             if (other == island || other.territory().diameter() == 0
@@ -221,7 +224,7 @@ final class IslandData extends SavedData {
             tag.putLong("center", island.address.core().asLong());
             tag.putUUID("id", island.id);
             tag.putInt("level", island.level);
-            tag.putBoolean("legacyShape", island.legacyShape);
+            tag.putString("shapeLayout", island.layout.name());
             tag.putBoolean("linked", island.linked);
             tag.putLongArray("rim", island.rim.toLongArray());
             tag.putInt("dirt", island.dirt);
@@ -245,7 +248,7 @@ final class IslandData extends SavedData {
     private static CompoundTag saveJob(Job job) {
         var tag = new CompoundTag();
         tag.putInt("target", job.target);
-        tag.putBoolean("legacyPlan", job.plan.target().legacy());
+        tag.putString("planLayout", job.plan.target().layout().name());
         tag.putInt("cursor", job.cursor);
         tag.putInt("dirt", job.dirt);
         tag.putInt("bricks", job.bricks);
@@ -257,6 +260,12 @@ final class IslandData extends SavedData {
         return tag;
     }
 
+    private static Layout loadLayout(CompoundTag tag, String key, String legacyKey) {
+        if (tag.contains(key, Tag.TAG_STRING)) return Layout.valueOf(tag.getString(key));
+        // Only 1.0.5 used the centered layout and saved an explicit legacy flag.
+        return !tag.contains(legacyKey) || tag.getBoolean(legacyKey) ? Layout.LEGACY : Layout.CENTERED;
+    }
+
     static IslandData load(CompoundTag root) {
         var result = new IslandData();
         result.starterCreated = root.getBoolean("starterCreated");
@@ -266,8 +275,7 @@ final class IslandData extends SavedData {
             var address = new Address(ResourceLocation.tryParse(tag.getString("dimension")), BlockPos.of(tag.getLong("center")));
             var island = new Island(address, tag.getUUID("id"));
             island.level = tag.getInt("level");
-            // Earlier versions encoded the physical layout in the level alone.
-            island.legacyShape = island.level > 0 && (!tag.contains("legacyShape") || tag.getBoolean("legacyShape"));
+            if (island.level > 0) island.layout = loadLayout(tag, "shapeLayout", "legacyShape");
             island.linked = tag.getBoolean("linked");
             island.rim = BitSet.valueOf(tag.getLongArray("rim"));
             island.dirt = tag.getInt("dirt");
@@ -276,8 +284,7 @@ final class IslandData extends SavedData {
             island.status = island.linked || island.level == 0 ? Status.READY : Status.DETACHED;
             if (tag.contains("job", Tag.TAG_COMPOUND)) {
                 CompoundTag saved = tag.getCompound("job");
-                var job = new Job(island, saved.getInt("target"),
-                        !saved.contains("legacyPlan") || saved.getBoolean("legacyPlan"));
+                var job = new Job(island, saved.getInt("target"), loadLayout(saved, "planLayout", "legacyPlan"));
                 job.authorized = true;
                 job.cursor = saved.getInt("cursor");
                 job.dirt = saved.getInt("dirt");

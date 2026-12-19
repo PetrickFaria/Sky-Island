@@ -110,8 +110,8 @@ public final class IslandGameTests {
         check(test, island.status == IslandData.Status.XP, "activation without XP allowed");
         fund(island);
         start(test, world, data, island);
-        BlockPos rim = pos.offset(15, 0, 0);
-        BlockPos modified = pos.offset(-15, 0, 0);
+        BlockPos rim = pos.east(16);
+        BlockPos modified = pos.west(16);
         BlockPos hole = pos.offset(1, -3, 0);
         Set<Integer> widths = new HashSet<>();
         Set<Integer> secondWidths = new HashSet<>();
@@ -120,7 +120,7 @@ public final class IslandGameTests {
                 .thenExecute(() -> {
                     check(test, world.getBlockState(pos.below(10)).is(Blocks.STONE_BRICKS), "base material incorrect");
                     check(test, world.getBlockState(pos.below(9)).is(Blocks.DIRT), "interior material incorrect");
-                    check(test, world.getBlockState(rim).is(Blocks.STONE_BRICKS), "initial rim missing");
+                    checkEdges(test, world, pos, 15);
                     check(test, island.xp == 0 && island.dirt == 0 && island.bricks == 0, "initial cost incorrect");
                     var before = IslandConstruction.costs(island);
                     int originalRim = island.rim.cardinality();
@@ -136,7 +136,8 @@ public final class IslandGameTests {
                 })
                 .thenWaitUntil(() -> observe(test, world, island, 2, rim, widths))
                 .thenExecute(() -> {
-                    check(test, widths.containsAll(Set.of(33, 35, 37, 39, 41)), "skipped intermediate widths");
+                    check(test, widths.equals(Set.of(35, 37, 39, 41, 43)), "wrong intermediate widths: " + widths);
+                    checkEdges(test, world, pos, 20);
                     check(test, world.getBlockState(rim).is(Blocks.DIRT), "old original rim was not replaced");
                     check(test, world.getBlockState(modified).is(Blocks.STONE_BRICKS), "player's replacement was destroyed");
                     check(test, world.getBlockState(hole).isAir(), "old excavation was filled");
@@ -145,10 +146,10 @@ public final class IslandGameTests {
                     fund(island);
                     start(test, world, data, island);
                 })
-                .thenWaitUntil(() -> observe(test, world, island, 3, pos.offset(-20, 0, 0), secondWidths))
+                .thenWaitUntil(() -> observe(test, world, island, 3, pos.west(21), secondWidths))
                 .thenExecute(() -> {
-                    check(test, secondWidths.containsAll(Set.of(43, 45, 47, 49, 51)), "second expansion skipped widths");
-                    check(test, world.getBlockState(pos.offset(25, 0, 0)).is(Blocks.STONE_BRICKS), "new rim missing");
+                    check(test, secondWidths.equals(Set.of(45, 47, 49, 51, 53)), "wrong level-three widths: " + secondWidths);
+                    checkEdges(test, world, pos, 25);
                 })
                 .thenSucceed();
     }
@@ -268,7 +269,7 @@ public final class IslandGameTests {
                     var saved = IslandData.load(data.save(new net.minecraft.nbt.CompoundTag()));
                     var persisted = saved.find(world, pos);
                     check(test, persisted.job.cursor == island.job.cursor && persisted.job.bricks == island.job.bricks
-                            && persisted.job.dirt == island.job.dirt && persisted.job.xp == 5 && persisted.territory().diameter() == 31,
+                            && persisted.job.dirt == island.job.dirt && persisted.job.xp == 5 && persisted.territory().diameter() == 33,
                             "resumption state was not serialized");
                     world.getDataStorage().set("skyisland", saved);
                     world.removeBlock(stop, false);
@@ -325,9 +326,7 @@ public final class IslandGameTests {
                 })
                 .thenExecute(() -> {
                     check(test, sawUnloaded[0] && sawPartial[0], "large build was not batched or did not acquire chunks");
-                    check(test, world.getBlockState(pos.offset(-175, -10, 0)).is(Blocks.STONE_BRICKS), "missing maximum base edge");
-                    check(test, world.getBlockState(pos.offset(175, 0, 0)).is(Blocks.STONE_BRICKS), "missing maximum surface edge");
-                    check(test, world.getBlockState(pos.offset(175, -2, 0)).is(Blocks.DIRT), "wrong maximum wall material");
+                    checkEdges(test, world, pos, 175);
                     check(test, world.getBlockState(pos.below()).isAir(), "old interior was rebuilt");
                     IslandConstruction.prepare(world, data, island);
                     check(test, island.job == null && island.status == IslandData.Status.MAX
@@ -375,7 +374,7 @@ public final class IslandGameTests {
         check(test, firstMenu.clickMenuButton(first, IslandMenu.COLLECT_XP)
                 && first.experienceLevel == 3 && island.xp == 5, "legacy balance was not credited");
         island.xp = 0;
-        island.job = new IslandData.Job(island, 3, false);
+        island.job = new IslandData.Job(island, 3, IslandShape.Layout.OUTER_RIM);
         island.job.authorized = true;
         check(test, !secondMenu.clickMenuButton(second, IslandMenu.COLLECT_XP)
                 && second.experienceLevel == 20, "a busy Core collected XP");
@@ -550,17 +549,15 @@ public final class IslandGameTests {
                     check(test, island.level == 4, "level four did not finish");
                 })
                 .thenExecute(() -> {
-                    check(test, List.copyOf(started.keySet()).equals(List.of(53, 55, 57, 59, 61)),
+                    check(test, List.copyOf(started.keySet()).equals(List.of(55, 57, 59, 61, 63)),
                             "wrong intermediate dimensions: " + started);
-                    for (int diameter = 53; diameter <= 61; diameter += 2) {
-                        check(test, started.get(diameter) == deadline[0] + 50L * ((diameter - 53) / 2),
+                    for (int diameter = 55; diameter <= 63; diameter += 2) {
+                        check(test, started.get(diameter) == deadline[0] + 50L * ((diameter - 55) / 2),
                                 "wrong interval at width " + diameter + ": " + started);
                     }
                     check(test, island.dirt == 50 && island.bricks == 25 && island.xp == 3,
                             "construction consumed more than its quote or credited the old rim");
-                    check(test, world.getBlockState(pos.offset(-30, -10, 0)).is(Blocks.STONE_BRICKS)
-                            && world.getBlockState(pos.offset(-30, 0, 0)).is(Blocks.STONE_BRICKS),
-                            "construction stopped when its physical blocks exceeded the fixed price");
+                    checkEdges(test, world, pos, 30);
                     var next = IslandConstruction.costs(island);
                     check(test, next.dirt() == 300 && next.bricks() == 125, "next-tier cap did not update");
                 })
@@ -580,15 +577,15 @@ public final class IslandGameTests {
 
         BlockPos wood = pos.offset(-19, -4, 0);
         BlockPos wood2 = wood.below();
-        BlockPos glass = pos.offset(-20, 0, 0);
+        BlockPos glass = pos.west(21);
         BlockPos chestPos = pos.offset(-19, -2, 2);
         BlockPos machinePos = pos.offset(18, -3, 1);
         BlockPos standPos = pos.offset(18, -4, 3);
-        BlockPos oldRim = pos.offset(15, 0, 0);
-        BlockPos playerRim = pos.offset(-15, 0, 0);
-        for (int x : new int[] {-15, 15}) {
+        BlockPos oldRim = pos.east(16);
+        BlockPos playerRim = pos.west(16);
+        for (int x : new int[] {-16, 16}) {
             world.setBlockAndUpdate(pos.offset(x, 0, 0), Blocks.STONE_BRICKS.defaultBlockState());
-            island.rim.set(new IslandShape.Cell(x, 0, 0, IslandShape.Material.OLD_RIM, 41).rimIndex());
+            island.rim.set(new IslandShape.Cell(x, 0, 0, IslandShape.Material.OLD_RIM, 33).rimIndex());
         }
         world.setBlockAndUpdate(playerRim, Blocks.GLASS.defaultBlockState());
         world.setBlockAndUpdate(playerRim, Blocks.STONE_BRICKS.defaultBlockState());
@@ -663,7 +660,7 @@ public final class IslandGameTests {
                     "new obstacle did not require a fresh confirmation");
         }).thenExecute(() -> {
             var consent = otherMenu.expansionPreview(island);
-            var neighbor = data.ensure(world, pos.east(35));
+            var neighbor = data.ensure(world, pos.east(37));
             neighbor.level = 1;
             check(test, !otherMenu.respondToExpansion(second, consent.revision(), true)
                             && island.job == null && island.status == IslandData.Status.TERRITORY,
@@ -725,7 +722,7 @@ public final class IslandGameTests {
         player.experienceLevel = 20;
         player.getAbilities().instabuild = true;
         var menu = new IslandMenu(1, player.getInventory(), pos, (IslandCoreEntity) world.getBlockEntity(pos));
-        BlockPos obstacle = pos.east(20);
+        BlockPos obstacle = pos.east(21);
         test.startSequence()
                 .thenWaitUntil(() -> awaitExpansionButton(test, menu))
                 .thenExecute(() -> {
@@ -810,10 +807,10 @@ public final class IslandGameTests {
         IslandCoreBlock.setLocked(world, pos, true);
         fund(original);
         original.xp = 12;
-        BlockPos originalRim = pos.west(15);
-        BlockPos excavation = pos.east(14).below(4);
+        BlockPos originalRim = pos.west(20);
+        BlockPos excavation = pos.east(19).below(4);
         world.setBlockAndUpdate(originalRim, Blocks.STONE_BRICKS.defaultBlockState());
-        original.rim.set(new IslandShape.Cell(-15, 0, 0, IslandShape.Material.OLD_RIM, 30).rimIndex());
+        original.rim.set(new IslandShape.Cell(-20, 0, 0, IslandShape.Material.OLD_RIM, 41).rimIndex());
         var aboveCap = core(world, new BlockPos(-1600, 100, -1600));
         aboveCap.level = 66;
         aboveCap.linked = true;
@@ -822,8 +819,11 @@ public final class IslandGameTests {
         var disk = data.save(new net.minecraft.nbt.CompoundTag());
         for (var entry : disk.getList("islands", net.minecraft.nbt.Tag.TAG_COMPOUND)) {
             var record = (net.minecraft.nbt.CompoundTag) entry;
-            if (record.getUUID("id").equals(original.id) || record.getUUID("id").equals(aboveCap.id)) {
-                record.remove("legacyShape");
+            if (record.getUUID("id").equals(original.id)) {
+                record.remove("shapeLayout");
+                record.putBoolean("legacyShape", false);
+            } else if (record.getUUID("id").equals(aboveCap.id)) {
+                record.remove("shapeLayout");
             }
         }
         var migrated = IslandData.load(disk);
@@ -834,20 +834,32 @@ public final class IslandGameTests {
         check(test, preserved.level == 66 && preserved.territory().diameter() == 350 && preserved.job == null
                         && preserved.status == IslandData.Status.MAX && preserved.dirt == 3401 && preserved.xp == 70,
                 "migration changed a saved island above level 33");
-        check(test, island.level == 2 && island.footprint().diameter() == 30 && island.footprint().min() == -15
-                        && island.footprint().max() == 14 && world.isEmptyBlock(pos.east(15)) && island.xp == 12,
+        check(test, island.level == 2 && island.footprint().diameter() == 41 && island.footprint().min() == -20
+                        && island.footprint().max() == 20 && world.isEmptyBlock(pos.east(21)) && island.xp == 12,
                 "reading an old save resized the existing island");
         start(test, world, migrated, island);
         test.startSequence().thenWaitUntil(() -> check(test, island.level == 3, "migrated expansion did not finish"))
                 .thenExecute(() -> {
-                    check(test, !island.legacyShape && island.footprint().diameter() == 51
+                    check(test, island.layout == IslandShape.Layout.OUTER_RIM && island.footprint().diameter() == 53
                                     && world.isEmptyBlock(excavation) && world.getBlockState(originalRim).is(Blocks.DIRT)
-                                    && world.getBlockState(pos.east(25)).is(Blocks.STONE_BRICKS)
-                                    && world.getBlockState(pos.west(25)).is(Blocks.STONE_BRICKS)
-                                    && world.getBlockState(pos.east(15)).is(Blocks.DIRT)
+                                    && world.getBlockState(pos.east(21)).is(Blocks.DIRT)
                                     && island.xp == 7 && island.dirt == 0 && island.bricks == 0,
                             "migrated expansion changed old excavations, dimensions or balance");
+                    checkEdges(test, world, pos, 25);
                 }).thenSucceed();
+    }
+
+    private static void checkEdges(GameTestHelper test, ServerLevel world, BlockPos center, int dirtRadius) {
+        for (Direction direction : Direction.Plane.HORIZONTAL) {
+            BlockPos edge = center.relative(direction, dirtRadius + 1);
+            check(test, world.getBlockState(center.relative(direction, dirtRadius)).is(Blocks.DIRT)
+                            && world.getBlockState(edge).is(Blocks.STONE_BRICKS)
+                            && world.isEmptyBlock(edge.relative(direction)), "wrong surface edge at " + direction);
+            for (int depth = 1; depth <= 9; depth++) {
+                check(test, world.getBlockState(edge.below(depth)).is(Blocks.DIRT), "wrong outer wall material at " + edge);
+            }
+            check(test, world.getBlockState(edge.below(10)).is(Blocks.STONE_BRICKS), "wrong outer base at " + edge);
+        }
     }
 
     private static void awaitExpansionButton(GameTestHelper test, IslandMenu menu) {
