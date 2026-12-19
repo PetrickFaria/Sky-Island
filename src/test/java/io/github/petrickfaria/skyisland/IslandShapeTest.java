@@ -127,6 +127,8 @@ class IslandShapeTest {
         assertFalse(IslandShape.overlaps(first, first, 31, 0));
         assertTrue(IslandShape.overlaps(first, first, 30, 0));
         assertFalse(IslandShape.overlaps(first, first, 30, 30));
+        assertFalse(IslandShape.overlaps(first, second, 38, 0));
+        assertTrue(IslandShape.overlaps(second, second, 38, 0));
         assertTrue(IslandShape.overlaps(second, legacy, 35, 0));
         assertFalse(IslandShape.overlaps(legacy, second, 35, 0));
     }

@@ -158,7 +158,7 @@ public final class IslandGameTests {
         ServerLevel world = test.getLevel();
         IslandData data = IslandData.get(world.getServer());
         BlockPos first = test.absolutePos(new BlockPos(16, 18, 30));
-        BlockPos second = first.east(35).above(4);
+        BlockPos second = first.east(38).above(4);
         var a = core(world, first);
         var b = core(world, second);
         fund(a);
