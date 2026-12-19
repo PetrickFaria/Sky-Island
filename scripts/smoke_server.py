@@ -70,14 +70,14 @@ def nbt_island(record):
         tags[key] = (3, struct.pack(">i", record[key]))
     if "shapeLayout" in record:
         tags["shapeLayout"] = (8, nbt_string(record["shapeLayout"]))
-    if "legacyShape" in record:
-        tags["legacyShape"] = (1, bytes([record["legacyShape"]]))
     if job := record.get("job"):
         fields = {}
         for key, value in job.items():
-            kind, fmt = {"fixedMaterials": (1, ">b"), "legacyPlan": (1, ">b"),
-                         "stageAt": (4, ">q")}.get(key, (3, ">i"))
-            fields[key] = (kind, struct.pack(fmt, value))
+            if key == "planLayout":
+                fields[key] = (8, nbt_string(value))
+            else:
+                kind, fmt = {"fixedMaterials": (1, ">b"), "stageAt": (4, ">q")}.get(key, (3, ">i"))
+                fields[key] = (kind, struct.pack(fmt, value))
         tags["job"] = (10, nbt_compound(fields))
     return nbt_compound(tags)
 
@@ -100,9 +100,9 @@ def fixture(path, starter, data_version, stage_at):
     timed = {
         "dimension": "minecraft:overworld", "center": (112 << 38) | 110,
         "id": [1112, 8131, 2757, 7504], "linked": 1, "rim": [],
-        "level": 1, "dirt": 9, "bricks": 10, "xp": 0, "legacyShape": 0,
+        "level": 1, "dirt": 9, "bricks": 10, "xp": 0, "shapeLayout": "OUTER_RIM",
         "job": {"target": 2, "cursor": 0, "dirt": 150, "bricks": 50, "xp": 5,
-                "fixedMaterials": 1, "legacyPlan": 0, "stageAt": stage_at},
+                "fixedMaterials": 1, "planLayout": "OUTER_RIM", "stageAt": stage_at},
     }
     islands = (starter, building, legacy, timed)
     mod_data = nbt_compound({
@@ -226,6 +226,9 @@ def run(directory, world):
                                "if block 0 99 15 minecraft:dirt if block 0 99 -15 minecraft:dirt",
             "starter_rim": "if block 16 99 0 minecraft:stone_bricks if block -16 99 0 minecraft:stone_bricks "
                            "if block 0 99 16 minecraft:stone_bricks if block 0 99 -16 minecraft:stone_bricks",
+            "starter_flat_edges": "if block 16 99 4 minecraft:stone_bricks if block -16 99 -4 minecraft:stone_bricks "
+                                  "if block -4 99 16 minecraft:stone_bricks if block 4 99 -16 minecraft:stone_bricks "
+                                  "if block 16 99 5 minecraft:air",
             "starter_circle_corner": "if block 16 99 16 minecraft:air if block 17 99 0 minecraft:air",
             "starter_wall_and_base": "if block 16 98 0 minecraft:dirt if block 16 90 0 minecraft:dirt "
                                      "if block 16 89 0 minecraft:stone_bricks if block 17 89 0 minecraft:air",
@@ -252,8 +255,8 @@ def run(directory, world):
         server.send("setblock 56 100 0 minecraft:chest")
         server.send("setblock 88 110 0 skyisland:island_core")
         server.send("setblock 112 110 0 skyisland:island_core[locked=true]")
-        server.send("setblock 132 110 0 minecraft:glass")
-        server.send('setblock 131 108 1 minecraft:chest[facing=west]{Items:[{Slot:4b,id:"minecraft:diamond",Count:11b}]}')
+        server.send("setblock 133 110 0 minecraft:glass")
+        server.send('setblock 132 108 1 minecraft:chest[facing=west]{Items:[{Slot:4b,id:"minecraft:diamond",Count:11b}]}')
         server.send("save-all flush")
         server.wait_for(lambda line: "Saved the game" in line, "world save")
     level = read_nbt(directory / world / "level.dat")["Data"]
@@ -264,7 +267,7 @@ def run(directory, world):
     data = saved["data"]
     starter, = data["islands"]
     assert data["starterCreated"] == starter["level"] == starter["linked"] == 1
-    assert starter["shapeLayout"] == "OUTER_RIM"
+    assert starter["shapeLayout"] == "HALF_BLOCK"
     assert starter["dirt"] == starter["bricks"] == starter["xp"] == 0
     print("PASS free_level_one_with_empty_storage", flush=True)
     total += 2
@@ -285,7 +288,7 @@ def run(directory, world):
         })
     _, paused, legacy, timed = read_nbt(data_path)["data"]["islands"]
     assert timed["job"]["stageAt"] == stage_at and timed["job"]["cursor"] == 0
-    assert timed["shapeLayout"] == timed["job"]["planLayout"] == "CENTERED"
+    assert timed["shapeLayout"] == timed["job"]["planLayout"] == "OUTER_RIM"
     assert (timed["job"]["dirt"], timed["job"]["bricks"], timed["job"]["xp"]) == (150, 50, 5)
     print("PASS scheduled_stage_and_fixed_reservation_saved", flush=True)
     total += 1
@@ -303,16 +306,16 @@ def run(directory, world):
             "resumed_base": "if block 56 100 0 minecraft:stone_bricks",
             "resumed_rim": "if block 68 110 0 minecraft:stone_bricks",
         })
-        server.await_block("92 110 0", "minecraft:stone_bricks")
+        server.await_block("91 110 0", "minecraft:stone_bricks")
         total += server.assertions({
-            "resumed_expansion_kept_centered_plan": "if block 91 110 0 minecraft:air if block 133 110 0 minecraft:air",
-            "resumed_expansion_kept_glass_rim": "if block 132 110 0 minecraft:glass",
-            "resumed_expansion_kept_chest_orientation": "if block 131 108 1 minecraft:chest[facing=west]",
-            "resumed_expansion_kept_chest_items": 'if data block 131 108 1 Items[{Slot:4b,id:"minecraft:diamond",Count:11b}]',
-            "resumed_expansion_built_around_obstacles": "if block 131 107 1 minecraft:dirt",
+            "resumed_expansion_kept_1_0_6_plan": "if block 90 110 0 minecraft:air if block 91 110 -4 minecraft:air",
+            "resumed_expansion_kept_glass_rim": "if block 133 110 0 minecraft:glass",
+            "resumed_expansion_kept_chest_orientation": "if block 132 108 1 minecraft:chest[facing=west]",
+            "resumed_expansion_kept_chest_items": 'if data block 132 108 1 Items[{Slot:4b,id:"minecraft:diamond",Count:11b}]',
+            "resumed_expansion_built_around_obstacles": "if block 132 107 1 minecraft:dirt",
         })
     _, resumed, legacy, timed = read_nbt(data_path)["data"]["islands"]
-    assert timed["level"] == 2 and timed["shapeLayout"] == "CENTERED" and "job" not in timed
+    assert timed["level"] == 2 and timed["shapeLayout"] == "OUTER_RIM" and "job" not in timed
     assert (timed["dirt"], timed["bricks"], timed["xp"]) == (9, 10, 0)
     print("PASS scheduled_expansion_finished_without_another_charge", flush=True)
     total += 1

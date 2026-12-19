@@ -47,7 +47,7 @@ final class IslandData extends SavedData {
         final UUID id;
         int level, dirt, bricks, xp;
         boolean linked;
-        Layout layout = Layout.OUTER_RIM;
+        Layout layout = IslandShape.CURRENT_LAYOUT;
         BitSet rim = new BitSet();
         Job job;
         BlockPos obstruction;
@@ -111,7 +111,7 @@ final class IslandData extends SavedData {
     Island find(ServerLevel level, BlockPos pos) { return islands.get(Address.at(level, pos)); }
 
     void beginCheck(Island island) {
-        island.job = new Job(island, island.next(), Layout.OUTER_RIM);
+        island.job = new Job(island, island.next(), IslandShape.CURRENT_LAYOUT);
         checking.add(island);
     }
 

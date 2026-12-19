@@ -20,7 +20,8 @@ final class IslandShape {
     private static final Map<Plan, List<Cell>> PLANS = new LinkedHashMap<>(8, 0.75f, true);
 
     enum Material { DIRT, BRICKS, OLD_RIM, NEW_RIM }
-    enum Layout { LEGACY, CENTERED, OUTER_RIM }
+    enum Layout { LEGACY, CENTERED, OUTER_RIM, HALF_BLOCK }
+    static final Layout CURRENT_LAYOUT = Layout.HALF_BLOCK;
 
     record Cell(int x, int y, int z, Material material, int diameter) {
         int rimIndex() {
@@ -39,7 +40,7 @@ final class IslandShape {
 
         boolean fits(int x, int z) {
             if (diameter <= 0 || x < min() || x > max() || z < min() || z > max()) return false;
-            if (layout != Layout.LEGACY) return x * x + z * z <= max() * max();
+            if (layout != Layout.LEGACY) return insideDisk(x, z, max());
 
             // Reproduce the old symmetric odd and offset even disks, including
             // the extra diagonal cells held by the old territory.
@@ -52,11 +53,16 @@ final class IslandShape {
 
         boolean rim(int x, int z) {
             if (!fits(x, z)) return false;
-            if (layout == Layout.OUTER_RIM) {
-                int dirtRadius = max() - 1;
-                return x * x + z * z > dirtRadius * dirtRadius;
+            if (layout == Layout.OUTER_RIM || layout == Layout.HALF_BLOCK) {
+                return !insideDisk(x, z, max() - 1);
             }
             return !fits(x - 1, z) || !fits(x + 1, z) || !fits(x, z - 1) || !fits(x, z + 1);
+        }
+
+        private boolean insideDisk(int x, int z, int radius) {
+            // With integer block centers, floor((radius + 0.5)^2) is radius^2 + radius.
+            int threshold = radius * radius + (layout == Layout.HALF_BLOCK ? radius : 0);
+            return x * x + z * z <= threshold;
         }
     }
 
@@ -80,15 +86,15 @@ final class IslandShape {
     static int diameter(int level) { return level == 0 ? 0 : 2 * (15 + 5 * (level - 1) + 1) + 1; }
 
     static Footprint footprint(int level) {
-        return footprint(level, Layout.OUTER_RIM);
+        return footprint(level, CURRENT_LAYOUT);
     }
 
     static Footprint footprint(int level, Layout layout) {
-        if (level == 0) return new Footprint(0, Layout.OUTER_RIM);
+        if (level == 0) return new Footprint(0, CURRENT_LAYOUT);
         int width = switch (layout) {
             case LEGACY -> 20 + 5 * level;
             case CENTERED -> 21 + 10 * level;
-            case OUTER_RIM -> diameter(level);
+            case OUTER_RIM, HALF_BLOCK -> diameter(level);
         };
         return new Footprint(width, layout);
     }
@@ -120,7 +126,7 @@ final class IslandShape {
     }
 
     static List<Cell> plan(int targetLevel) {
-        return plan(footprint(targetLevel - 1), targetLevel, Layout.OUTER_RIM).cells();
+        return plan(footprint(targetLevel - 1), targetLevel, CURRENT_LAYOUT).cells();
     }
 
     private static List<Cell> createPlan(Plan plan) {

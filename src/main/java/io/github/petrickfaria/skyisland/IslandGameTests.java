@@ -374,7 +374,7 @@ public final class IslandGameTests {
         check(test, firstMenu.clickMenuButton(first, IslandMenu.COLLECT_XP)
                 && first.experienceLevel == 3 && island.xp == 5, "legacy balance was not credited");
         island.xp = 0;
-        island.job = new IslandData.Job(island, 3, IslandShape.Layout.OUTER_RIM);
+        island.job = new IslandData.Job(island, 3, IslandShape.CURRENT_LAYOUT);
         island.job.authorized = true;
         check(test, !secondMenu.clickMenuButton(second, IslandMenu.COLLECT_XP)
                 && second.experienceLevel == 20, "a busy Core collected XP");
@@ -804,13 +804,15 @@ public final class IslandGameTests {
         var original = core(world, pos);
         original.level = 2;
         original.linked = true;
+        original.layout = IslandShape.Layout.OUTER_RIM;
         IslandCoreBlock.setLocked(world, pos, true);
         fund(original);
         original.xp = 12;
-        BlockPos originalRim = pos.west(20);
+        BlockPos originalRim = pos.west(21);
         BlockPos excavation = pos.east(19).below(4);
+        BlockPos filledCorner = pos.east(21).north(4);
         world.setBlockAndUpdate(originalRim, Blocks.STONE_BRICKS.defaultBlockState());
-        original.rim.set(new IslandShape.Cell(-20, 0, 0, IslandShape.Material.OLD_RIM, 41).rimIndex());
+        original.rim.set(new IslandShape.Cell(-21, 0, 0, IslandShape.Material.OLD_RIM, 43).rimIndex());
         var aboveCap = core(world, new BlockPos(-1600, 100, -1600));
         aboveCap.level = 66;
         aboveCap.linked = true;
@@ -819,10 +821,7 @@ public final class IslandGameTests {
         var disk = data.save(new net.minecraft.nbt.CompoundTag());
         for (var entry : disk.getList("islands", net.minecraft.nbt.Tag.TAG_COMPOUND)) {
             var record = (net.minecraft.nbt.CompoundTag) entry;
-            if (record.getUUID("id").equals(original.id)) {
-                record.remove("shapeLayout");
-                record.putBoolean("legacyShape", false);
-            } else if (record.getUUID("id").equals(aboveCap.id)) {
+            if (record.getUUID("id").equals(aboveCap.id)) {
                 record.remove("shapeLayout");
             }
         }
@@ -834,15 +833,16 @@ public final class IslandGameTests {
         check(test, preserved.level == 66 && preserved.territory().diameter() == 350 && preserved.job == null
                         && preserved.status == IslandData.Status.MAX && preserved.dirt == 3401 && preserved.xp == 70,
                 "migration changed a saved island above level 33");
-        check(test, island.level == 2 && island.footprint().diameter() == 41 && island.footprint().min() == -20
-                        && island.footprint().max() == 20 && world.isEmptyBlock(pos.east(21)) && island.xp == 12,
+        check(test, island.level == 2 && island.layout == IslandShape.Layout.OUTER_RIM
+                        && island.footprint().diameter() == 43 && !island.footprint().fits(21, -4)
+                        && world.isEmptyBlock(filledCorner) && island.xp == 12,
                 "reading an old save resized the existing island");
         start(test, world, migrated, island);
         test.startSequence().thenWaitUntil(() -> check(test, island.level == 3, "migrated expansion did not finish"))
                 .thenExecute(() -> {
-                    check(test, island.layout == IslandShape.Layout.OUTER_RIM && island.footprint().diameter() == 53
+                    check(test, island.layout == IslandShape.CURRENT_LAYOUT && island.footprint().diameter() == 53
                                     && world.isEmptyBlock(excavation) && world.getBlockState(originalRim).is(Blocks.DIRT)
-                                    && world.getBlockState(pos.east(21)).is(Blocks.DIRT)
+                                    && world.getBlockState(filledCorner).is(Blocks.DIRT)
                                     && island.xp == 7 && island.dirt == 0 && island.bricks == 0,
                             "migrated expansion changed old excavations, dimensions or balance");
                     checkEdges(test, world, pos, 25);
@@ -852,8 +852,11 @@ public final class IslandGameTests {
     private static void checkEdges(GameTestHelper test, ServerLevel world, BlockPos center, int dirtRadius) {
         for (Direction direction : Direction.Plane.HORIZONTAL) {
             BlockPos edge = center.relative(direction, dirtRadius + 1);
+            BlockPos cap = edge.relative(direction.getClockWise(), 4);
             check(test, world.getBlockState(center.relative(direction, dirtRadius)).is(Blocks.DIRT)
                             && world.getBlockState(edge).is(Blocks.STONE_BRICKS)
+                            && world.getBlockState(cap).is(Blocks.STONE_BRICKS)
+                            && world.getBlockState(cap.below(10)).is(Blocks.STONE_BRICKS)
                             && world.isEmptyBlock(edge.relative(direction)), "wrong surface edge at " + direction);
             for (int depth = 1; depth <= 9; depth++) {
                 check(test, world.getBlockState(edge.below(depth)).is(Blocks.DIRT), "wrong outer wall material at " + edge);

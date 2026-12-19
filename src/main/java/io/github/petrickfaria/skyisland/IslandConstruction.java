@@ -376,7 +376,7 @@ final class IslandConstruction {
         }
         world.setBlock(center, SkyIsland.CORE.get().defaultBlockState().setValue(IslandCoreBlock.LOCKED, true), FLAGS);
         island.level = 1;
-        island.layout = IslandShape.Layout.OUTER_RIM;
+        island.layout = IslandShape.CURRENT_LAYOUT;
         island.linked = true;
         data.markStarter();
     }

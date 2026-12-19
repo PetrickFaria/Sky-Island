@@ -70,7 +70,7 @@ public final class BiomeGameTests {
         var biomeSource = world.getChunkSource().getGenerator().getBiomeSource();
         check(test, biomeSource.possibleBiomes().size() == 1 && biomeSource.possibleBiomes().contains(sky)
                 && world.getBiome(test.absolutePos(BlockPos.ZERO)).equals(sky), "Overworld biome source is not exclusively Sky Island");
-        check(test, sky.value().getWaterColor() == 0x329C89 && sky.value().getWaterFogColor() == 0x153E36,
+        check(test, sky.value().getWaterColor() == 0x4D984F && sky.value().getWaterFogColor() == 0x234F2A,
                 "Sky Island water or fog tint is incorrect");
         check(test, plains.value().getWaterColor() == 0x3F76E4 && plains.value().getWaterFogColor() == 0x050533,
                 "Plains colors changed");
@@ -227,6 +227,8 @@ public final class BiomeGameTests {
         for (var direction : List.of(Direction.NORTH, Direction.SOUTH, Direction.EAST, Direction.WEST)) {
             check(test, world.getBlockState(starter.relative(direction, 15)).is(Blocks.DIRT)
                             && world.getBlockState(starter.relative(direction, 16)).is(Blocks.STONE_BRICKS)
+                            && world.getBlockState(starter.relative(direction, 16)
+                                .relative(direction.getClockWise(), 4)).is(Blocks.STONE_BRICKS)
                             && world.isEmptyBlock(starter.relative(direction, 17))
                             && world.getBlockState(starter.relative(direction, 16).below(10)).is(Blocks.STONE_BRICKS),
                     "initial radius or height differs at " + direction);

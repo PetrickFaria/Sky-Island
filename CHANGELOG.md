@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.7
+
+- A superfície, a borda, as camadas e o território usam o mesmo círculo com tolerância de meio bloco. As extremidades ficam planas e simétricas com as dimensões anteriores. Ilhas existentes adotam o novo contorno na próxima expansão e obras autorizadas retomam o plano salvo.
+- O bioma Sky Island usa água verde (`#4D984F`) e névoa subaquática verde (`#234F2A`).
+
 ## 1.0.6
 
 - A superfície de terra começa com raio de 15 blocos. A borda de tijolos de pedra ocupa o anel externo de raio 16. As nove camadas de terra e a base acompanham a borda. No nível 33, a ilha tem 353 × 353 × 11 blocos.

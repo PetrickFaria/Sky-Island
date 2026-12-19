@@ -5,6 +5,7 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -37,24 +38,39 @@ class IslandShapeTest {
     @Test
     void intermediateDisksHaveExactSymmetricBoundsAndContainThePreviousDisk() {
         for (int radius = 16; radius <= 176; radius++) {
-            var disk = new IslandShape.Footprint(2 * radius + 1, OUTER_RIM);
-            var previous = new IslandShape.Footprint(2 * radius - 1, OUTER_RIM);
+            var disk = new IslandShape.Footprint(2 * radius + 1, HALF_BLOCK);
+            var previous = new IslandShape.Footprint(2 * radius - 1, HALF_BLOCK);
             assertEquals(-radius, disk.min());
             assertEquals(radius, disk.max());
-            assertTrue(disk.rim(0, -radius) && disk.rim(0, radius));
-            assertTrue(disk.rim(-radius, 0) && disk.rim(radius, 0));
+            for (int cap = -4; cap <= 4; cap++) {
+                assertTrue(disk.rim(cap, -radius) && disk.rim(cap, radius));
+                assertTrue(disk.rim(-radius, cap) && disk.rim(radius, cap));
+            }
             assertFalse(disk.fits(0, radius + 1));
             for (int x = -radius; x <= radius; x++) {
                 for (int z = -radius; z <= radius; z++) {
-                    int distance = x * x + z * z;
-                    boolean centered = distance <= radius * radius;
-                    boolean rim = centered && distance > (radius - 1) * (radius - 1);
+                    int distance = 4 * (x * x + z * z);
+                    boolean centered = distance <= (2 * radius + 1) * (2 * radius + 1);
+                    boolean rim = centered && distance > (2 * radius - 1) * (2 * radius - 1);
                     if (centered != disk.fits(x, z) || rim != disk.rim(x, z) || previous.fits(x, z) && !centered) {
                         fail("Wrong cell at " + x + ", " + z + " for radius " + radius);
+                    }
+                    if (rim) {
+                        int neighbors = (disk.fits(x - 1, z) ? 1 : 0) + (disk.fits(x + 1, z) ? 1 : 0)
+                                + (disk.fits(x, z - 1) ? 1 : 0) + (disk.fits(x, z + 1) ? 1 : 0);
+                        assertTrue(neighbors >= 2, "single-block protrusion at the outer edge");
                     }
                 }
             }
         }
+    }
+
+    @Test
+    void starterHasBroadCardinalEdgesAndBalancedSteps() {
+        var starter = IslandShape.footprint(1);
+        int[] widths = IntStream.rangeClosed(-16, 0).map(z ->
+                (int) IntStream.rangeClosed(-16, 16).filter(x -> starter.fits(x, z)).count()).toArray();
+        assertArrayEquals(new int[]{9, 13, 17, 21, 23, 25, 27, 27, 29, 29, 31, 31, 33, 33, 33, 33, 33}, widths);
     }
 
     @ParameterizedTest
@@ -132,6 +148,10 @@ class IslandShapeTest {
         var max = IslandShape.footprint(33);
         assertFalse(IslandShape.overlaps(first, first, 33, 0));
         assertTrue(IslandShape.overlaps(first, first, 32, 0));
+        assertTrue(IslandShape.overlaps(first, first, 32, 8));
+        assertFalse(IslandShape.overlaps(first, first, 32, 9));
+        var previous = IslandShape.footprint(1, OUTER_RIM);
+        assertFalse(IslandShape.overlaps(previous, previous, 32, 8));
         assertFalse(IslandShape.overlaps(first, first, 30, 30));
         assertTrue(IslandShape.overlaps(first, second, 37, 0));
         assertFalse(IslandShape.overlaps(first, second, 38, 0));
@@ -150,7 +170,7 @@ class IslandShapeTest {
         assertTrue(old.fits(-15, 0));
         assertFalse(old.fits(15, 0));
 
-        var plan = IslandShape.plan(old, 3, OUTER_RIM);
+        var plan = IslandShape.plan(old, 3, HALF_BLOCK);
         assertEquals(53, plan.target().diameter());
         assertEquals(Set.of(33, 35, 37, 39, 41, 43, 45, 47, 49, 51, 53),
                 plan.cells().stream().map(IslandShape.Cell::diameter).collect(Collectors.toSet()));
