@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.8
+
+- A névoa subaquática do bioma Sky Island usa o verde suave `#3A4F34` para reduzir a saturação quando a visão do jogador se adapta ao mergulho. A água na superfície usa `#4D984F`.
+
 ## 1.0.7
 
 - A superfície, a borda, as camadas e o território usam o mesmo círculo com tolerância de meio bloco. As extremidades ficam planas e simétricas com as dimensões anteriores. Ilhas existentes adotam o novo contorno na próxima expansão e obras autorizadas retomam o plano salvo.

@@ -70,7 +70,7 @@ public final class BiomeGameTests {
         var biomeSource = world.getChunkSource().getGenerator().getBiomeSource();
         check(test, biomeSource.possibleBiomes().size() == 1 && biomeSource.possibleBiomes().contains(sky)
                 && world.getBiome(test.absolutePos(BlockPos.ZERO)).equals(sky), "Overworld biome source is not exclusively Sky Island");
-        check(test, sky.value().getWaterColor() == 0x4D984F && sky.value().getWaterFogColor() == 0x234F2A,
+        check(test, sky.value().getWaterColor() == 0x4D984F && sky.value().getWaterFogColor() == 0x3A4F34,
                 "Sky Island water or fog tint is incorrect");
         check(test, plains.value().getWaterColor() == 0x3F76E4 && plains.value().getWaterFogColor() == 0x050533,
                 "Plains colors changed");
