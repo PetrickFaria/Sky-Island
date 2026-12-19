@@ -47,7 +47,7 @@ public final class IslandGameTests {
 
     @GameTest(template = AREA, batch = "vanilla_spawns", timeoutTicks = 300)
     public static void superflatSlimePopulation(GameTestHelper test) {
-        BiomeGameTests.compareNaturalPopulation(test, false);
+        BiomeGameTests.compareVanillaSlimePopulation(test);
     }
 
     @GameTest(template = AREA, timeoutTicks = 160)

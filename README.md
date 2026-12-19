@@ -4,7 +4,7 @@ Mod para Minecraft Java Edition 1.19.2 com Forge 43.5.0 e Java 17. A Central da 
 
 ## Instalação
 
-Coloque `Sky-Island-1.0.9.jar` na pasta `mods` de uma instância com Forge 43.5.0. Use o mesmo JAR no cliente e no servidor dedicado. Para atualizar o mod em um mundo em uso, faça uma cópia do mundo primeiro.
+Coloque `Sky-Island-1.0.10.jar` na pasta `mods` de uma instância com Forge 43.5.0. Use o mesmo JAR no cliente e no servidor dedicado. Para atualizar o mod em um mundo em uso, faça uma cópia do mundo primeiro.
 
 ## Central da Ilha
 
@@ -22,7 +22,12 @@ Selecione **Sky Island** na opção de tipo de mundo na criação do mundo. O Mi
 
 O Overworld de mundos novos usa exclusivamente o bioma **Sky Island**, com o clima de Planícies, água verde (`#4D984F`) e névoa subaquática verde suave (`#3A4F34`). Shaders e pacotes de recursos que substituem a renderização da água podem sobrepor a cor do bioma. Mundos Sky Island criados até a versão 1.0.2 continuam com o bioma salvo, inclusive nos chunks que forem gerados depois da atualização. O Minecraft armazena o bioma no gerador e nos chunks já explorados. A versão 1.0.3 usa os dados salvos para evitar reescrever esses chunks.
 
-Slimes são os únicos monstros que nascem naturalmente no novo bioma. Podem nascer em qualquer altitude durante os ticks diurnos (0 a 11999), sobre terra ou grama, com céu desobstruído e luz artificial zero. Podem nascer sob o sol e perto do ponto de nascimento do mundo, a pelo menos 8 blocos do jogador mais próximo. Por padrão, 25% das tentativas elegíveis passam pelo sorteio. A geração natural usa grupos de 1 a 2 e é pausada quando já há dois slimes vivos na vizinhança de 64 blocos. À noite os slimes existentes continuam ativos. Geradores, comandos, ovos de invocação e a divisão de slimes seguem suas próprias regras. Os animais de Planícies, lulas e salmões podem nascer se houver habitat adequado.
+O bioma Sky Island procura locais de geração de monstros a cada 100 ticks (5 segundos a 20 TPS), desde a ilha inicial e nas proximidades do ponto de nascimento. A procura usa chunks já carregados e ativos. A dificuldade Pacífico e a regra `doMobSpawning` desativam a geração.
+
+- Durante o dia (ticks 0 a 11999), somente slimes nascem naturalmente. Eles podem nascer sob o sol, em qualquer altitude, sobre terra ou grama com céu desobstruído e luz artificial zero. A distância padrão é de 8 a 32 blocos. Cada rodada tem 25% de chance de gerar um grupo de 1 a 2 slimes, sujeito ao limite de dois vivos na vizinhança de 64 blocos.
+- À noite (ticks 12000 a 23999), nascem zumbis comuns, esqueletos comuns, aranhas comuns e creepers. A distância é de 12 a 32 blocos. Cada rodada tem 35% de chance de tentar gerar um monstro, com pesos 95/100/100/100, nessa ordem. O limite noturno é de quatro monstros na vizinhança de 64 blocos. Aplicam-se as regras Vanilla de iluminação, piso e espaço, inclusive em áreas cobertas.
+
+As mudanças de horário afetam os nascimentos naturais. Geradores, comandos, ovos de invocação, transformações e a divisão de slimes seguem suas próprias regras. Os animais de Planícies, lulas e salmões podem nascer se houver habitat adequado.
 
 Ilhas das versões anteriores conservam seu nível e seu território original ao abrir o mundo. Uma expansão nova parte da área antiga e cresce até as dimensões do próximo nível. A primeira expansão após a atualização pode precisar de mais etapas para alcançar o novo raio. Obras já autorizadas retomam o plano e a reserva gravados. Ilhas que já chegaram ao nível 33 ou acima conservam suas dimensões e recursos e ficam no limite de expansão.
 

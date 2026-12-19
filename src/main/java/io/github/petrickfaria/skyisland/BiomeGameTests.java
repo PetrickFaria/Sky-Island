@@ -3,10 +3,12 @@ package io.github.petrickfaria.skyisland;
 import com.mojang.authlib.GameProfile;
 import com.mojang.logging.LogUtils;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Registry;
@@ -31,6 +33,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.NaturalSpawner;
@@ -44,6 +47,8 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.ForgeHooks;
+import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.event.entity.EntityJoinLevelEvent;
 import net.minecraftforge.common.util.FakePlayer;
 import net.minecraftforge.common.util.FakePlayerFactory;
 import net.minecraftforge.gametest.GameTestHolder;
@@ -102,15 +107,29 @@ public final class BiomeGameTests {
         ServerLevel world = test.getLevel();
         BlockPos pos = test.absolutePos(new BlockPos(22, 8, 22));
         var list = world.getBiome(pos).value().getMobSettings();
-        var naturalMonsters = list.getMobs(MobCategory.MONSTER).unwrap();
-        check(test, naturalMonsters.size() == 1 && naturalMonsters.get(0).type == EntityType.SLIME
-                && naturalMonsters.get(0).minCount == 1 && naturalMonsters.get(0).maxCount == 2, "incorrect natural monster group");
-        for (var type : List.of(EntityType.ZOMBIE, EntityType.SKELETON, EntityType.CREEPER, EntityType.SPIDER,
-                EntityType.ENDERMAN, EntityType.WITCH, EntityType.DROWNED, EntityType.PHANTOM, EntityType.PILLAGER)) {
-            check(test, spawnDecision(type, world, pos, MobSpawnType.NATURAL) == -1, type + " can spawn naturally");
+        check(test, list.getMobs(MobCategory.MONSTER).unwrap().isEmpty(),
+                "Sky Island monsters use the environmental scheduler");
+        long time = world.getDayTime();
+        var nightTypes = List.of(EntityType.ZOMBIE, EntityType.SKELETON, EntityType.CREEPER, EntityType.SPIDER);
+        try {
+            world.setDayTime(DAY);
+            for (var type : nightTypes) {
+                check(test, spawnDecision(type, world, pos, MobSpawnType.NATURAL) == -1, type + " allowed by day");
+            }
+            world.setDayTime(NIGHT);
+            for (var type : nightTypes) {
+                check(test, spawnDecision(type, world, pos, MobSpawnType.NATURAL) == 0, type + " blocked at night");
+            }
+            for (var type : List.of(EntityType.ENDERMAN, EntityType.WITCH, EntityType.DROWNED, EntityType.PHANTOM,
+                    EntityType.PILLAGER, EntityType.CAVE_SPIDER, EntityType.ZOMBIE_VILLAGER, EntityType.STRAY,
+                    EntityType.WITHER_SKELETON, EntityType.HUSK, EntityType.SLIME)) {
+                check(test, spawnDecision(type, world, pos, MobSpawnType.NATURAL) == -1, type + " allowed at night");
+            }
+            check(test, spawnDecision(EntityType.PILLAGER, world, pos, MobSpawnType.PATROL) == -1,
+                    "patrols bypass the natural filter");
+        } finally {
+            world.setDayTime(time);
         }
-        check(test, spawnDecision(EntityType.PILLAGER, world, pos, MobSpawnType.PATROL) == -1,
-                "patrols bypass the natural filter");
         var plains = world.registryAccess().registryOrThrow(Registry.BIOME_REGISTRY)
                 .getHolderOrThrow(Biomes.PLAINS).value().getMobSettings();
         for (var entry : plains.getMobs(MobCategory.CREATURE).unwrap()) {
@@ -163,12 +182,6 @@ public final class BiomeGameTests {
                 for (BlockPos forbidden : List.of(farmland, wood, roof, lit, obstructed)) {
                     check(test, !placement(EntityType.SLIME, world, forbidden), "invalid habitat accepted at " + forbidden);
                 }
-                int accepted = 0;
-                world.getRandom().setSeed(796520L);
-                for (int i = 0; i < 2048; i++) {
-                    if (spawnDecision(EntityType.SLIME, world, start, MobSpawnType.NATURAL) == 0) accepted++;
-                }
-                check(test, accepted >= 450 && accepted <= 575, "expected roughly 25% of eligible attempts, got " + accepted);
                 world.setDayTime(11999);
                 check(test, placement(EntityType.SLIME, world, start), "slime rejected on last daytime tick");
                 world.setDayTime(12000);
@@ -183,11 +196,6 @@ public final class BiomeGameTests {
                 world.setDayTime(originalTime);
             }
         });
-    }
-
-    @GameTest(template = AREA, timeoutTicks = 300)
-    public static void skyIslandSlimePopulation(GameTestHelper test) {
-        compareNaturalPopulation(test, true);
     }
 
     @GameTest(template = AREA, batch = "starter_spawns", timeoutTicks = 1000)
@@ -253,16 +261,14 @@ public final class BiomeGameTests {
                     world.getRandom().setSeed(89421L + levels[i]);
                     List<Mob> spawned = new ArrayList<>();
                     try {
-                        var chunks = platforms.get(i);
-                        for (int round = 0; round < 128 && spawned.isEmpty(); round++) {
-                            for (ChunkPos chunk : chunks) {
-                                var access = world.getChunk(chunk.x, chunk.z);
-                                NaturalSpawner.spawnCategoryForChunk(MobCategory.MONSTER, world, access,
-                                        (type, pos, source) -> type == EntityType.SLIME && feet.closerThan(Vec3.atBottomCenterOf(pos), 24),
-                                        (mob, source) -> spawned.add(mob));
-                            }
+                        for (int round = 0; round < 128 && spawned.size() < SkyIslandAmbientSpawns.SLIME_LIMIT; round++) {
+                            SkyIslandAmbientSpawns.spawnPulse(world);
+                            spawned.clear();
+                            spawned.addAll(world.getEntitiesOfClass(Mob.class,
+                                    new AABB(center).inflate(SkyIslandAmbientSpawns.SEARCH_RADIUS),
+                                    mob -> mob.getType() == EntityType.SLIME && mob.getSpawnType() == MobSpawnType.NATURAL));
                         }
-                        check(test, !spawned.isEmpty(), "no natural slimes at level " + levels[i]);
+                        check(test, spawned.size() == 2, "natural slimes did not fill their two-mob cap at level " + levels[i]);
                         for (Mob slime : spawned) {
                             check(test, slime.getSpawnType() == MobSpawnType.NATURAL && slime.getBlockY() == 100
                                             && slime.distanceToSqr(player) >= 64
@@ -286,6 +292,214 @@ public final class BiomeGameTests {
         }).thenSucceed();
     }
 
+    private record Birth(Mob mob, Vec3 position, boolean day) {}
+
+    @GameTest(template = AREA, batch = "environmental_ticks", timeoutTicks = 2600)
+    public static void levelOneSpawnsFromServerTicksAcrossDuskAndDawn(GameTestHelper test) {
+        ServerLevel world = test.getLevel();
+        BlockPos core = IslandEvents.STARTER_CORE;
+        var forced = forceStarterChunks(world);
+        var player = fakePlayer(world);
+        Vec3 feet = Vec3.atBottomCenterOf(core.above());
+        player.setPos(feet.x, feet.y, feet.z);
+        var births = new ArrayList<Birth>();
+        var nearby = new AABB(core).inflate(27);
+        Consumer<EntityJoinLevelEvent> observer = event -> {
+            if (event.getLevel() == world && event.getEntity() instanceof Mob mob && nearby.contains(mob.position())
+                    && mob.getSpawnType() == MobSpawnType.NATURAL && mob.getType().getCategory() == MobCategory.MONSTER) {
+                births.add(new Birth(mob, mob.position(), SkyIslandSpawning.isSlimeDay(world)));
+            }
+        };
+        long time = world.getDayTime();
+        Difficulty difficulty = world.getDifficulty();
+        BlockPos spawn = world.getSharedSpawnPos();
+        float spawnAngle = world.getSharedSpawnAngle();
+        var daylight = world.getGameRules().getRule(GameRules.RULE_DAYLIGHT);
+        boolean wasRunning = daylight.get();
+        boolean[] restored = {false};
+        Runnable restore = () -> {
+            if (restored[0]) return;
+            restored[0] = true;
+            MinecraftForge.EVENT_BUS.unregister(observer);
+            world.players().remove(player);
+            births.forEach(birth -> birth.mob().discard());
+            daylight.set(wasRunning, world.getServer());
+            world.setDayTime(time);
+            world.setDefaultSpawnPos(spawn, spawnAngle);
+            world.getServer().setDifficulty(difficulty, true);
+            forced.forEach(chunk -> world.setChunkForced(chunk.x, chunk.z, false));
+        };
+        test.runAfterDelay(2500, restore);
+        test.startSequence().thenWaitUntil(() -> check(test, world.isPositionEntityTicking(core), "starter is still loading"))
+                .thenExecute(() -> {
+                    world.getServer().setDifficulty(Difficulty.EASY, true);
+                    daylight.set(false, world.getServer());
+                    world.setDayTime(DAY);
+                    world.setDefaultSpawnPos(IslandEvents.STARTER_SPAWN, 0);
+                    world.players().add(player);
+                    MinecraftForge.EVENT_BUS.addListener(observer);
+                }).thenWaitUntil(() -> check(test, !births.isEmpty(), "server ticks produced no daytime spawn"))
+                .thenExecute(() -> {
+                    check(test, births.stream().allMatch(birth -> birth.day() && birth.mob().getType() == EntityType.SLIME),
+                            "daytime spawned a different monster");
+                    world.setDayTime(12000);
+                    check(test, births.get(0).mob().isAlive(), "dusk removed a slime");
+                    world.setDayTime(NIGHT);
+                }).thenWaitUntil(() -> check(test, births.stream().anyMatch(birth -> !birth.day()),
+                        "server ticks produced no nighttime spawn"))
+                .thenExecute(() -> {
+                    for (Birth birth : births) {
+                        int minimum = birth.day() ? 8 : SkyIslandAmbientSpawns.NIGHT_DISTANCE;
+                        check(test, birth.position().distanceToSqr(feet) >= minimum * minimum
+                                && birth.position().y == 100 && world.getSharedSpawnPos().closerToCenterThan(birth.position(), 24),
+                                "wrong starter spawn distance or altitude: " + birth.position());
+                        check(test, birth.day() ? birth.mob().getType() == EntityType.SLIME
+                                : SkyIslandSpawning.isNightMonster(birth.mob().getType()), "phase allowed the wrong species");
+                    }
+                    world.setDayTime(24000);
+                    check(test, births.stream().anyMatch(birth -> !birth.day() && birth.mob().isAlive()),
+                            "dawn removed existing monsters");
+                    LOGGER.info("Server ticks on level one produced {} (NATURAL, near the shared spawn)",
+                            births.stream().map(birth -> EntityType.getKey(birth.mob().getType())).toList());
+                    restore.run();
+                }).thenSucceed();
+    }
+
+    @GameTest(template = AREA, batch = "indoor_night", timeoutTicks = 750)
+    public static void darkArtificialFloorCanSpawnNightMonstersUntilLit(GameTestHelper test) {
+        ServerLevel world = test.getLevel();
+        BlockPos playerPos = new BlockPos(2600, 110, 2600);
+        BlockPos room = playerPos.east(19);
+        var player = fakePlayer(world);
+        player.setPos(playerPos.getX() + 0.5, playerPos.getY(), playerPos.getZ() + 0.5);
+        var forced = new LinkedHashSet<ChunkPos>();
+        for (int cx = 161; cx <= 164; cx++) {
+            for (int cz = 161; cz <= 163; cz++) {
+                world.setChunkForced(cx, cz, true);
+                forced.add(new ChunkPos(cx, cz));
+            }
+        }
+        var wood = Blocks.OAK_PLANKS.defaultBlockState();
+        for (int x = -5; x <= 5; x++) {
+            for (int z = -6; z <= 6; z++) {
+                BlockPos floor = room.offset(x, -1, z);
+                world.setBlockAndUpdate(floor, wood);
+                world.setBlockAndUpdate(floor.above(5), wood);
+                world.setBlockAndUpdate(floor.above(6), Blocks.WHITE_CARPET.defaultBlockState());
+                if (Math.abs(x) == 5 || Math.abs(z) == 6) {
+                    for (int y = 1; y <= 4; y++) world.setBlockAndUpdate(floor.above(y), wood);
+                }
+            }
+        }
+        var bounds = new AABB(room.offset(-4, 0, -5), room.offset(5, 4, 6));
+        long originalTime = world.getDayTime();
+        Runnable cleanup = () -> {
+            naturalMonsters(world, new AABB(room).inflate(32)).forEach(Entity::discard);
+            world.players().remove(player);
+            world.setDayTime(originalTime);
+            forced.forEach(chunk -> world.setChunkForced(chunk.x, chunk.z, false));
+        };
+        test.runAfterDelay(700, cleanup);
+        test.startSequence().thenWaitUntil(() -> {
+            check(test, world.isPositionEntityTicking(room) && world.getBrightness(LightLayer.SKY, room) == 0,
+                    "dark room not ready");
+        }).thenExecute(() -> {
+            world.players().add(player);
+            world.setDayTime(NIGHT);
+            world.updateSkyBrightness();
+            for (int i = 0; i < 96 && naturalMonsters(world, bounds).isEmpty(); i++) {
+                SkyIslandAmbientSpawns.spawnPulse(world);
+            }
+            check(test, !naturalMonsters(world, bounds).isEmpty(), "nothing spawned under a roof on oak planks");
+            naturalMonsters(world, bounds).forEach(Entity::discard);
+            for (int x = -4; x <= 4; x++) {
+                for (int z = -5; z <= 5; z++) world.setBlockAndUpdate(room.offset(x, -1, z), Blocks.GLOWSTONE.defaultBlockState());
+            }
+        }).thenWaitUntil(() -> check(test, world.getBrightness(LightLayer.BLOCK, room) >= 14, "room light not ready"))
+                .thenExecute(() -> {
+                    try {
+                        for (int i = 0; i < 96; i++) SkyIslandAmbientSpawns.spawnPulse(world);
+                        check(test, naturalMonsters(world, bounds).isEmpty(), "night monsters spawned in the lit room");
+                    } finally {
+                        cleanup.run();
+                    }
+                }).thenSucceed();
+    }
+
+    @GameTest(template = AREA, batch = "environmental_limits", timeoutTicks = 600)
+    public static void levelOneNightSpeciesAndPopulationLimits(GameTestHelper test) {
+        ServerLevel world = test.getLevel();
+        BlockPos core = IslandEvents.STARTER_CORE;
+        var forced = forceStarterChunks(world);
+        var player = fakePlayer(world);
+        player.setPos(0.5, 100, 0.5);
+        var bounds = new AABB(core).inflate(40);
+        long time = world.getDayTime();
+        var difficulty = world.getDifficulty();
+        var rule = world.getGameRules().getRule(GameRules.RULE_DOMOBSPAWNING);
+        boolean mobSpawning = rule.get();
+        test.runAfterDelay(575, () -> forced.forEach(chunk -> world.setChunkForced(chunk.x, chunk.z, false)));
+        test.startSequence().thenWaitUntil(() -> check(test, world.isPositionEntityTicking(core), "starter is still loading"))
+                .thenExecute(() -> {
+                    var species = new HashSet<EntityType<?>>();
+                    world.players().add(player);
+                    try {
+                        world.getServer().setDifficulty(Difficulty.HARD, true);
+                        world.setDayTime(NIGHT);
+                        world.updateSkyBrightness();
+                        world.getRandom().setSeed(270119L);
+                        for (int round = 0; round < 192 && species.size() < 4; round++) {
+                            SkyIslandAmbientSpawns.spawnPulse(world);
+                            for (Mob mob : naturalMonsters(world, bounds)) {
+                                check(test, SkyIslandSpawning.isNightMonster(mob.getType()), "unlisted night monster");
+                                species.add(mob.getType());
+                                mob.discard();
+                            }
+                        }
+                        check(test, species.size() == 4, "night species observed: " + species);
+                        for (int round = 0; round < 100; round++) SkyIslandAmbientSpawns.spawnPulse(world);
+                        check(test, naturalMonsters(world, bounds).size() == SkyIslandAmbientSpawns.NIGHT_LIMIT,
+                                "night population was not bounded at four");
+                        naturalMonsters(world, bounds).forEach(Entity::discard);
+                        for (int timeOfDay : List.of(DAY, NIGHT)) {
+                            world.setDayTime(timeOfDay);
+                            world.getServer().setDifficulty(Difficulty.PEACEFUL, true);
+                            for (int round = 0; round < 40; round++) SkyIslandAmbientSpawns.spawnPulse(world);
+                            check(test, naturalMonsters(world, bounds).isEmpty(), "environmental spawn in Peaceful");
+                            world.getServer().setDifficulty(Difficulty.NORMAL, true);
+                            rule.set(false, world.getServer());
+                            for (int round = 0; round < 40; round++) SkyIslandAmbientSpawns.spawnPulse(world);
+                            check(test, naturalMonsters(world, bounds).isEmpty(), "environmental spawn with doMobSpawning off");
+                            rule.set(true, world.getServer());
+                        }
+                        LOGGER.info("Level-one nighttime environmental births: {}", species.stream().map(EntityType::getKey).toList());
+                    } finally {
+                        naturalMonsters(world, bounds).forEach(Entity::discard);
+                        world.players().remove(player);
+                        world.setDayTime(time);
+                        world.getServer().setDifficulty(difficulty, true);
+                        rule.set(mobSpawning, world.getServer());
+                        forced.forEach(chunk -> world.setChunkForced(chunk.x, chunk.z, false));
+                    }
+                }).thenSucceed();
+    }
+
+    private static List<Mob> naturalMonsters(ServerLevel world, AABB bounds) {
+        return world.getEntitiesOfClass(Mob.class, bounds,
+                mob -> mob.getType().getCategory() == MobCategory.MONSTER && mob.getSpawnType() == MobSpawnType.NATURAL);
+    }
+
+    private static Set<ChunkPos> forceStarterChunks(ServerLevel world) {
+        var center = new ChunkPos(IslandEvents.STARTER_CORE);
+        var forced = new LinkedHashSet<ChunkPos>();
+        for (int x = center.x - 1; x <= center.x + 1; x++) {
+            for (int z = center.z - 1; z <= center.z + 1; z++) {
+                if (world.setChunkForced(x, z, true)) forced.add(new ChunkPos(x, z));
+            }
+        }
+        return forced;
+    }
+
     @GameTest(template = AREA, timeoutTicks = 150)
     public static void authorizedSpawnersAndSummons(GameTestHelper test) {
         ServerLevel world = test.getLevel();
@@ -295,12 +509,12 @@ public final class BiomeGameTests {
         long originalTime = world.getDayTime();
         world.players().add(player);
         try {
-            world.setDayTime(NIGHT);
+            world.setDayTime(DAY);
             runSpawner(test, base, EntityType.ZOMBIE);
             runSpawner(test, base.east(6), EntityType.SKELETON);
+            world.setDayTime(NIGHT);
             runSpawner(test, base.east(12), EntityType.SLIME);
-            world.setDayTime(DAY);
-            runSpawner(test, base.east(18), EntityType.SLIME);
+            runSpawner(test, base.east(18), EntityType.ENDERMAN);
 
             world.setDayTime(NIGHT);
             BlockPos eggTarget = base.east(26);
@@ -387,73 +601,36 @@ public final class BiomeGameTests {
         world.setBlockAndUpdate(pos, Blocks.AIR.defaultBlockState());
     }
 
-    static void compareNaturalPopulation(GameTestHelper test, boolean skyIsland) {
+    static void compareVanillaSlimePopulation(GameTestHelper test) {
         ServerLevel world = test.getLevel();
         ChunkPos chunk = comparisonChunk(world);
-        ChunkPos highChunk = new ChunkPos(chunk.x + 1, chunk.z);
-        while (isSlimeChunk(world, highChunk)) highChunk = new ChunkPos(highChunk.x + 1, highChunk.z);
         BlockPos pos = chunk.getMiddleBlockPosition(39);
-        BlockPos high = highChunk.getMiddleBlockPosition(100);
         world.setChunkForced(chunk.x, chunk.z, true);
         grassPlatform(world, chunk, pos.getY() - 1);
-        if (skyIsland) {
-            world.setChunkForced(highChunk.x, highChunk.z, true);
-            grassPlatform(world, highChunk, high.getY() - 1);
-        }
         test.startSequence().thenWaitUntil(() -> {
             check(test, world.isPositionEntityTicking(pos), "comparison chunk is still loading");
-            check(test, !skyIsland || world.isPositionEntityTicking(high), "high-altitude chunk is still loading");
-        }).thenExecute(() -> compareLoadedPopulations(test, skyIsland, pos, high)).thenSucceed();
-    }
-
-    private static void compareLoadedPopulations(GameTestHelper test, boolean skyIsland, BlockPos pos, BlockPos high) {
-        ServerLevel world = test.getLevel();
-        var player = fakePlayer(world);
-        // FakePlayer has no network connection to process ServerPlayer.moveTo's teleport.
-        player.setPos(pos.getX() + 34, pos.getY(), pos.getZ());
-        world.players().add(player);
-        long originalTime = world.getDayTime();
-        var oldDifficulty = world.getDifficulty();
-        List<Mob> spawned = new ArrayList<>();
-        try {
-            world.getServer().setDifficulty(Difficulty.NORMAL, true);
-            world.setDayTime(DAY);
-            world.getRandom().setSeed(49287L);
-            countSlimes(world, pos, spawned, 1200);
-            int population = spawned.size();
-            LOGGER.info("{} slime population after 1200 identical spawn rounds: {}",
-                    skyIsland ? "Sky Island" : "Vanilla Superflat", population);
-            check(test, skyIsland ? population == 2 : population >= 4, "unexpected daytime population: " + population);
-            if (skyIsland) {
-                world.setDayTime(NIGHT);
-                countSlimes(world, pos, spawned, 64);
-                check(test, spawned.size() == population && spawned.stream().allMatch(Entity::isAlive),
-                        "night changed the existing daytime slimes");
-                spawned.forEach(Entity::discard);
-                spawned.clear();
-                countSlimes(world, pos, spawned, 256);
-                check(test, spawned.isEmpty(), "the engine spawned slimes naturally after nightfall");
-
+        }).thenExecute(() -> {
+            var player = fakePlayer(world);
+            player.setPos(pos.getX() + 34, pos.getY(), pos.getZ());
+            world.players().add(player);
+            long originalTime = world.getDayTime();
+            var oldDifficulty = world.getDifficulty();
+            List<Mob> spawned = new ArrayList<>();
+            try {
+                world.getServer().setDifficulty(Difficulty.NORMAL, true);
                 world.setDayTime(DAY);
-                player.setPos(high.getX() + 0.5, high.getY(), high.getZ() + 0.5);
-                for (int attempt = 0; attempt < 128; attempt++) {
-                    var chunk = world.getChunkAt(high);
-                    NaturalSpawner.spawnCategoryForPosition(MobCategory.MONSTER, world, chunk, high,
-                            (type, candidate, source) -> type == EntityType.SLIME
-                                    && player.position().closerThan(Vec3.atBottomCenterOf(candidate), 8),
-                            (mob, source) -> spawned.add(mob));
-                }
-                check(test, spawned.isEmpty(), "slimes spawned less than 8 blocks from the player");
-                player.setPos(high.getX() + 16, high.getY(), high.getZ());
-                countSlimes(world, high, spawned, 256);
-                check(test, spawned.size() == 2, "expected daytime spawns at Y=100 outside a slime chunk");
+                world.getRandom().setSeed(49287L);
+                countSlimes(world, pos, spawned, 1200);
+                LOGGER.info("Vanilla Superflat slime population after 1200 spawn rounds: {}", spawned.size());
+                check(test, spawned.size() >= 4, "unexpected daytime population: " + spawned.size());
+            } finally {
+                spawned.forEach(Entity::discard);
+                world.setDayTime(originalTime);
+                world.getServer().setDifficulty(oldDifficulty, true);
+                world.players().remove(player);
+                world.setChunkForced(chunk.x, chunk.z, false);
             }
-        } finally {
-            spawned.forEach(Entity::discard);
-            world.setDayTime(originalTime);
-            world.getServer().setDifficulty(oldDifficulty, true);
-            world.players().remove(player);
-        }
+        }).thenSucceed();
     }
 
     private static ChunkPos comparisonChunk(ServerLevel world) {

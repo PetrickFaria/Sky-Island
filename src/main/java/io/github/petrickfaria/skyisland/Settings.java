@@ -22,7 +22,7 @@ final class Settings {
                 .defineInRange("chunkRequestsPerTick", 2, 1, 8);
         EFFECTS = builder.define("visualEffects", true);
         builder.pop().push("naturalSlimes");
-        SLIME_SPAWN_PROBABILITY = builder.comment("Chance for an eligible natural spawn in the Sky Island biome.")
+        SLIME_SPAWN_PROBABILITY = builder.comment("Chance for a slime group per environmental spawn pulse in the Sky Island biome.")
                 .defineInRange("probability", 0.25, 0.0, 1.0);
         SLIME_MIN_GROUP_SIZE = builder.comment("Minimum group size. Capped at maxGroupSize.")
                 .defineInRange("minGroupSize", 1, 1, 2);

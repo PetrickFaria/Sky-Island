@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.10
+
+- A geração ambiental do bioma Sky Island procura posições perto do jogador em chunks ativos. Slimes podem nascer naturalmente na ilha inicial, inclusive nas proximidades do ponto de nascimento.
+- O bioma reserva os nascimentos naturais de slimes para o dia. À noite, zumbis comuns, esqueletos comuns, aranhas comuns e creepers podem nascer em locais válidos pelas regras Vanilla, inclusive em áreas cobertas.
+
 ## 1.0.9
 
 - A borda superficial de tijolos de pedra forma uma linha de um bloco, com conexões pelas faces e pelas quinas. A terra ocupa as posições internas das transições. As novas bordas usam o contorno corrigido na geração, na ativação e na expansão.
