@@ -16,16 +16,19 @@ final class IslandMenu extends AbstractContainerMenu {
     static final int COLLECT_XP = 0, EXPAND = 2, DETACH = 3, RELINK = 4,
             WITHDRAW_DIRT = 5, WITHDRAW_BRICKS = 6;
 
-    static final int LINKED = 1, BUSY = 2, CAN_EXPAND = 4;
+    static final int LINKED = 1, BUSY = 2, CAN_EXPAND = 4, CREATIVE = 8;
 
     enum Field {
-        LEVEL, XP, DIRT, BRICKS, NEED_DIRT, NEED_BRICKS, STATUS, CURSOR, TOTAL, FLAGS, SUPPLIED_DIRT, SUPPLIED_BRICKS, STEP
+        LEVEL, XP, DIRT, BRICKS, NEED_DIRT, NEED_BRICKS, STATUS, CURSOR, TOTAL, FLAGS, SUPPLIED_DIRT, SUPPLIED_BRICKS,
+        STEP, DIAMETER, NEXT_DIAMETER
     }
 
     private final BlockPos pos;
     private final IslandCoreEntity core;
+    private final Player viewer;
     private final SimpleContainerData snapshot = new SimpleContainerData(Field.values().length * 2);
     private ExpansionObstacles.Snapshot offered;
+    private IslandData.Job offeredJob;
     private int revision;
 
     static IslandMenu client(int id, Inventory inventory, FriendlyByteBuf buffer) {
@@ -36,6 +39,7 @@ final class IslandMenu extends AbstractContainerMenu {
         super(SkyIsland.CORE_MENU.get(), id);
         this.pos = pos;
         this.core = core;
+        this.viewer = inventory.player;
         var input = new SimpleContainer(2);
         addSlot(new DepositSlot(input, 0, 9, 55));
         addSlot(new DepositSlot(input, 1, 9, 74));
@@ -85,18 +89,22 @@ final class IslandMenu extends AbstractContainerMenu {
     }
 
     static int xpRemaining(int level, int stored) {
-        return level >= IslandShape.MAX_LEVEL ? 0 : Math.max(0, IslandShape.xp(level + 1) - stored);
+        return level >= IslandShape.MAX_LEVEL ? 0 : Math.max(0, IslandShape.XP_COST - stored);
     }
 
     private void refresh() {
         if (core == null || !(core.getLevel() instanceof ServerLevel world)) return;
         IslandData.Island island = core.record();
         if (island == null) return;
-        IslandConstruction.prepare(world, IslandData.get(world.getServer()), island);
+        boolean creative = viewer.isCreative();
+        IslandConstruction.prepare(world, IslandData.get(world.getServer()), island, creative);
         var job = island.job;
         var dirt = IslandCoreEntity.supply(island, 0);
         var bricks = IslandCoreEntity.supply(island, 1);
         set(Field.LEVEL, island.level);
+        set(Field.DIAMETER, island.footprint().diameter());
+        set(Field.NEXT_DIAMETER, job != null && job.authorized ? job.plan.target().diameter()
+                : island.level < IslandShape.MAX_LEVEL ? IslandShape.diameter(island.next()) : 0);
         set(Field.XP, island.xp);
         set(Field.DIRT, island.dirt);
         set(Field.BRICKS, island.bricks);
@@ -104,15 +112,17 @@ final class IslandMenu extends AbstractContainerMenu {
         set(Field.NEED_BRICKS, bricks.required());
         set(Field.SUPPLIED_DIRT, dirt.stored());
         set(Field.SUPPLIED_BRICKS, bricks.stored());
-        set(Field.STATUS, island.status.ordinal());
+        var status = IslandConstruction.statusFor(island, creative);
+        set(Field.STATUS, status.ordinal());
         boolean busy = job != null && !job.ready;
-        boolean canExpand = job != null && job.ready && island.status == IslandData.Status.READY;
-        set(Field.FLAGS, (island.linked ? LINKED : 0) | (busy ? BUSY : 0) | (canExpand ? CAN_EXPAND : 0));
+        boolean canExpand = job != null && job.ready && status == IslandData.Status.READY;
+        set(Field.FLAGS, (island.linked ? LINKED : 0) | (busy ? BUSY : 0) | (canExpand ? CAN_EXPAND : 0)
+                | (creative ? CREATIVE : 0));
         if (busy) {
-            var plan = IslandShape.plan(job.target);
+            var plan = job.plan.cells();
             set(Field.CURSOR, job.cursor);
             set(Field.TOTAL, plan.size());
-            int step = job.authorized && job.cursor == 0 ? IslandShape.diameter(island.level)
+            int step = job.authorized && job.cursor == 0 ? island.footprint().diameter()
                     : plan.get(Math.min(job.cursor - (job.authorized ? 1 : 0), plan.size() - 1)).diameter();
             set(Field.STEP, step);
         } else {
@@ -146,17 +156,19 @@ final class IslandMenu extends AbstractContainerMenu {
         if (island == null) return false;
         switch (id) {
             case COLLECT_XP -> {
-                if (island.job != null || (island.level > 0 && !island.linked) || !depositXp(player, island)) return false;
+                if (player.isCreative() || (island.job != null && island.job.authorized)
+                        || (island.level > 0 && !island.linked) || !depositXp(player, island)) return false;
             }
             case EXPAND -> {
-                var obstacles = IslandConstruction.review(world, data, island);
+                var obstacles = IslandConstruction.review(world, data, island, player.isCreative());
                 if (obstacles == null) return false;
                 if (!obstacles.empty()) {
                     offerExpansion(player, island, obstacles);
                     return true;
                 }
                 offered = null;
-                if (!IslandConstruction.request(world, data, island)) return false;
+                offeredJob = null;
+                if (!IslandConstruction.request(world, data, island, null, player)) return false;
             }
             case DETACH, RELINK -> {
                 if ((island.job != null && !island.job.ready) || island.level == 0
@@ -177,6 +189,7 @@ final class IslandMenu extends AbstractContainerMenu {
 
     private void offerExpansion(Player player, IslandData.Island island, ExpansionObstacles.Snapshot obstacles) {
         offered = obstacles;
+        offeredJob = island.job;
         revision++;
         if (player instanceof ServerPlayer remote) ExpansionPackets.offer(remote, expansionPreview(island));
     }
@@ -184,25 +197,27 @@ final class IslandMenu extends AbstractContainerMenu {
     ExpansionPackets.Preview expansionPreview(IslandData.Island island) {
         if (offered == null) return null;
         return new ExpansionPackets.Preview(containerId, revision, island.level, island.next(),
-                offered.occupiedPositions(), offered.rows());
+                island.footprint().diameter(), IslandShape.diameter(island.next()), offered.occupiedPositions(), offered.rows());
     }
 
     boolean respondToExpansion(Player player, int responseRevision, boolean confirmed) {
         if (offered == null || responseRevision != revision || core == null
                 || !(player.level instanceof ServerLevel world) || !stillValid(player)) return false;
         var approved = offered;
+        var reviewedJob = offeredJob;
         offered = null;
+        offeredJob = null;
         if (!confirmed) return true;
         var data = IslandData.get(world.getServer());
         var island = core.record();
-        if (island == null) return false;
-        var current = IslandConstruction.review(world, data, island);
+        if (island == null || island.job != reviewedJob) return false;
+        var current = IslandConstruction.review(world, data, island, player.isCreative());
         if (current == null) return false;
         if (current.hasNewObstacles(approved)) {
             offerExpansion(player, island, current);
             return true;
         }
-        boolean authorized = IslandConstruction.request(world, data, island, approved);
+        boolean authorized = IslandConstruction.request(world, data, island, approved, player);
         refresh();
         return authorized;
     }

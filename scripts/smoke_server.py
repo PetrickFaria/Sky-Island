@@ -218,8 +218,9 @@ def run(directory, world):
         checks = {
             "linked_starter": "if block 0 99 0 skyisland:island_core[locked=true]",
             "starter_surface": "if block 1 99 0 minecraft:dirt",
-            "starter_rim": "if block 12 99 0 minecraft:stone_bricks",
-            "starter_circle_corner": "if block 12 99 12 minecraft:air",
+            "starter_rim": "if block 15 99 0 minecraft:stone_bricks if block -15 99 0 minecraft:stone_bricks "
+                           "if block 0 99 15 minecraft:stone_bricks if block 0 99 -15 minecraft:stone_bricks",
+            "starter_circle_corner": "if block 15 99 15 minecraft:air if block 16 99 0 minecraft:air",
             "base": "if block 0 89 0 minecraft:stone_bricks",
             "nine_interior_layers": at_layers("dirt", 90, 98),
             "air_50": at_layers("air", 39, 88),
@@ -265,6 +266,7 @@ def run(directory, world):
         total += server.assertions({
             "starter_not_regenerated": "if block 2 99 0 minecraft:air",
             "starter_remains_linked": "if block 0 99 0 skyisland:island_core[locked=true]",
+            "starter_keeps_new_footprint": "if block 15 99 0 minecraft:stone_bricks if block 16 99 0 minecraft:air",
         })
         time.sleep(4)
         total += server.assertions({

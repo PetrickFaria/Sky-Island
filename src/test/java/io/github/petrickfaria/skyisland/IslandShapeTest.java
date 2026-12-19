@@ -4,7 +4,6 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
-import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -16,39 +15,37 @@ class IslandShapeTest {
     record Position(int x, int y, int z) {}
 
     @Test
-    void allLevelsMatchDocumentedDimensionsAndVanillaLevelCosts() {
+    void allLevelsMatchDocumentedDimensionsAndExperienceCost() {
         assertEquals(0, IslandShape.diameter(0));
-        assertEquals(25, IslandShape.diameter(1));
-        assertEquals(345, IslandShape.diameter(65));
-        assertEquals(350, IslandShape.diameter(66));
+        assertEquals(31, IslandShape.diameter(1));
+        assertEquals(341, IslandShape.diameter(32));
+        assertEquals(351, IslandShape.diameter(33));
+        assertEquals(33, IslandShape.MAX_LEVEL);
+        assertEquals(175, IslandShape.MAX_RADIUS);
         assertEquals(11, IslandShape.HEIGHT);
-        assertEquals(2475, IntStream.rangeClosed(1, 66).map(IslandShape::xp).sum());
-        for (int level = 1; level <= 66; level++) {
-            assertEquals(level + 4, IslandShape.xp(level));
-            if (level > 1) assertEquals(5, IslandShape.diameter(level) - IslandShape.diameter(level - 1));
+        assertEquals(5, IslandShape.XP_COST);
+        for (int level = 1; level <= 33; level++) {
+            assertEquals(31 + (level - 1) * 10, IslandShape.diameter(level));
+            if (level > 1) assertEquals(10, IslandShape.diameter(level) - IslandShape.diameter(level - 1));
         }
-        assertThrows(IllegalArgumentException.class, () -> IslandShape.plan(67));
+        assertThrows(IllegalArgumentException.class, () -> IslandShape.plan(34));
     }
 
     @Test
-    void everyIntermediateDiskHasExactBoundsAndContainsThePreviousDisk() {
-        for (int diameter = 25; diameter <= 350; diameter++) {
-            int min = IslandShape.min(diameter);
-            int max = IslandShape.max(diameter);
-            assertEquals(diameter, max - min + 1);
-            assertTrue(IslandShape.fits(diameter, 0, min));
-            assertTrue(IslandShape.fits(diameter, 0, max));
-            assertTrue(IslandShape.fits(diameter, min, 0));
-            assertTrue(IslandShape.fits(diameter, max, 0));
-            assertFalse(IslandShape.fits(diameter, min, min));
-            for (int x = min; x <= max; x++) {
-                boolean passedDisk = false;
-                for (int z = min; z <= max; z++) {
-                    boolean in = IslandShape.fits(diameter, x, z);
-                    if (in && passedDisk) fail("Disconnected scan row at width " + diameter);
-                    if (!in && z > 0) passedDisk = true;
-                    if (diameter > 25 && IslandShape.fits(diameter - 1, x, z) && !in) {
-                        fail("Previous disk lost a cell at width " + diameter);
+    void intermediateDisksHaveExactSymmetricBoundsAndContainThePreviousDisk() {
+        for (int radius = 15; radius <= 175; radius++) {
+            var disk = new IslandShape.Footprint(2 * radius + 1, false);
+            var previous = new IslandShape.Footprint(2 * radius - 1, false);
+            assertEquals(-radius, disk.min());
+            assertEquals(radius, disk.max());
+            assertTrue(disk.rim(0, -radius) && disk.rim(0, radius));
+            assertTrue(disk.rim(-radius, 0) && disk.rim(radius, 0));
+            assertFalse(disk.fits(0, radius + 1));
+            for (int x = -radius; x <= radius; x++) {
+                for (int z = -radius; z <= radius; z++) {
+                    boolean centered = x * x + z * z <= radius * radius;
+                    if (centered != disk.fits(x, z) || previous.fits(x, z) && !centered) {
+                        fail("Wrong cell at " + x + ", " + z + " for radius " + radius);
                     }
                 }
             }
@@ -56,14 +53,15 @@ class IslandShapeTest {
     }
 
     @ParameterizedTest
-    @ValueSource(ints = {1, 2, 3, 65, 66})
+    @ValueSource(ints = {1, 2, 3, 32, 33})
     void planProducesExactMaterialsAndMonotonicSteps(int target) {
-        int old = IslandShape.diameter(target - 1);
-        int size = IslandShape.diameter(target);
+        var old = IslandShape.footprint(target - 1, false);
+        var targetDisk = IslandShape.footprint(target, false);
+        int size = targetDisk.diameter();
         Map<Position, IslandShape.Material> physical = new HashMap<>();
         Set<Integer> widths = new HashSet<>();
         int stage = 0;
-        int previousWidth = old;
+        int previousWidth = old.diameter();
         int bricksPlaced = 0;
         int bricksRecovered = 0;
         int dirtPlaced = 0;
@@ -72,17 +70,17 @@ class IslandShapeTest {
                 case DIRT, BRICKS -> {
                     assertEquals(0, stage, "new ground and base must precede the rims");
                     assertTrue(cell.diameter() >= previousWidth);
-                    assertFalse(IslandShape.fits(old, cell.x(), cell.z()));
+                    assertFalse(old.fits(cell.x(), cell.z()));
                     widths.add(cell.diameter());
                 }
                 case OLD_RIM -> {
                     assertTrue(stage <= 1, "old rim must precede new rim");
-                    assertTrue(IslandShape.rim(old, cell.x(), cell.z()));
+                    assertTrue(old.rim(cell.x(), cell.z()));
                     stage = 1;
                     bricksRecovered++;
                 }
                 case NEW_RIM -> {
-                    assertTrue(old == 0 || stage > 0, "old rim was not visited");
+                    assertTrue(old.diameter() == 0 || stage > 0, "old rim was not visited");
                     stage = 2;
                 }
             }
@@ -91,13 +89,13 @@ class IslandShapeTest {
             previousWidth = cell.diameter();
             assertNull(physical.put(new Position(cell.x(), cell.y(), cell.z()), cell.material()));
         }
-        for (int width = old == 0 ? 25 : old + 1; width <= size; width++) assertTrue(widths.contains(width));
+        for (int width = old.diameter() == 0 ? 31 : old.diameter() + 2; width <= size; width += 2) assertTrue(widths.contains(width));
         int areaDelta = 0;
         int rimDelta = 0;
-        for (int x = IslandShape.min(size); x <= IslandShape.max(size); x++) {
-            for (int z = IslandShape.min(size); z <= IslandShape.max(size); z++) {
-                if (!IslandShape.fits(size, x, z)) continue;
-                boolean existed = IslandShape.fits(old, x, z);
+        for (int x = targetDisk.min(); x <= targetDisk.max(); x++) {
+            for (int z = targetDisk.min(); z <= targetDisk.max(); z++) {
+                if (!targetDisk.fits(x, z)) continue;
+                boolean existed = old.fits(x, z);
                 if (!existed) {
                     areaDelta++;
                     assertEquals(IslandShape.Material.BRICKS, physical.get(new Position(x, -10, z)));
@@ -105,10 +103,10 @@ class IslandShapeTest {
                         assertEquals(IslandShape.Material.DIRT, physical.get(new Position(x, y, z)));
                     }
                 }
-                if (IslandShape.rim(size, x, z)) {
+                if (targetDisk.rim(x, z)) {
                     rimDelta++;
                     assertEquals(IslandShape.Material.NEW_RIM, physical.get(new Position(x, 0, z)));
-                } else if (IslandShape.rim(old, x, z)) {
+                } else if (old.rim(x, z)) {
                     rimDelta--;
                     assertEquals(IslandShape.Material.OLD_RIM, physical.get(new Position(x, 0, z)));
                 } else if (!existed && (x != 0 || z != 0)) {
@@ -123,13 +121,34 @@ class IslandShapeTest {
 
     @Test
     void territoryUsesActualDisksAndCanTouchBoundsWithoutOverlapping() {
-        assertFalse(IslandShape.overlaps(25, 25, 25, 0));
-        assertTrue(IslandShape.overlaps(25, 25, 24, 0));
-        assertFalse(IslandShape.overlaps(25, 25, 24, 24));
-        assertFalse(IslandShape.overlaps(25, 30, 28, 0));
-        assertFalse(IslandShape.overlaps(30, 25, 28, 0));
-        assertTrue(IslandShape.overlaps(30, 30, 28, 0));
+        var first = IslandShape.footprint(1, false);
+        var second = IslandShape.footprint(2, false);
+        var legacy = IslandShape.footprint(2, true);
+        assertFalse(IslandShape.overlaps(first, first, 31, 0));
+        assertTrue(IslandShape.overlaps(first, first, 30, 0));
+        assertFalse(IslandShape.overlaps(first, first, 30, 30));
+        assertTrue(IslandShape.overlaps(second, legacy, 35, 0));
+        assertFalse(IslandShape.overlaps(legacy, second, 35, 0));
     }
+
+    @Test
+    void migrationBuildsOutsideTheExactLegacyFootprintAndRetainsRimIndices() {
+        var old = IslandShape.footprint(2, true);
+        assertEquals(-15, old.min());
+        assertEquals(14, old.max());
+        assertTrue(old.fits(-15, 0));
+        assertFalse(old.fits(15, 0));
+
+        var plan = IslandShape.plan(old, 3, false);
+        assertEquals(51, plan.target().diameter());
+        assertEquals(Set.of(33, 35, 37, 39, 41, 43, 45, 47, 49, 51),
+                plan.cells().stream().map(IslandShape.Cell::diameter).collect(java.util.stream.Collectors.toSet()));
+        for (var cell : plan.cells()) {
+            if (cell.material() != IslandShape.Material.OLD_RIM) assertFalse(old.fits(cell.x(), cell.z()));
+        }
+        assertEquals(175 * 351 + 175, new IslandShape.Cell(0, 0, 0, IslandShape.Material.OLD_RIM, 30).rimIndex());
+    }
+
     @Test
     void materialRequirementsUseFullWidthIntegersAndClampOverstock() {
         assertEquals(50_000, new IslandCoreEntity.Supply(50_000, 0).remaining());
@@ -145,10 +164,10 @@ class IslandShapeTest {
         assertEquals(new IslandCosts(150, 50), IslandCosts.forTarget(2));
         assertEquals(new IslandCosts(200, 75), IslandCosts.forTarget(3));
         assertEquals(new IslandCosts(250, 100), IslandCosts.forTarget(4));
-        assertEquals(new IslandCosts(3350, 1650), IslandCosts.forTarget(66));
-        assertEquals(new IslandCosts(0, 0), IslandCosts.forTarget(67));
+        assertEquals(new IslandCosts(1700, 825), IslandCosts.forTarget(33));
+        assertEquals(new IslandCosts(0, 0), IslandCosts.forTarget(34));
 
-        for (int level = 2; level <= 66; level++) {
+        for (int level = 2; level <= 33; level++) {
             var previous = IslandCosts.forTarget(level - 1);
             var current = IslandCosts.forTarget(level);
             assertEquals(50, current.dirt() - previous.dirt());

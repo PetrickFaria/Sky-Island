@@ -1,17 +1,18 @@
 # Sky Island
 
-Mod para Minecraft Java Edition 1.19.2 com Forge 43.5.0 e Java 17. A Central da Ilha constrói ilhas cilíndricas de 11 camadas e amplia seu diâmetro de 25 a 350 blocos em 66 níveis. A interface está disponível em português brasileiro e inglês americano.
+Mod para Minecraft Java Edition 1.19.2 com Forge 43.5.0 e Java 17. A Central da Ilha constrói ilhas cilíndricas de 11 camadas, com 31 blocos de diâmetro no nível 1 e até 351 no nível 33. A interface está disponível em português brasileiro e inglês americano.
 
 ## Instalação
 
-Coloque `Sky-Island-1.0.4.jar` na pasta `mods` de uma instância com Forge 43.5.0. Use o mesmo JAR no cliente e no servidor dedicado. Para atualizar o mod em um mundo em uso, faça uma cópia do mundo primeiro.
+Coloque `Sky-Island-1.0.5.jar` na pasta `mods` de uma instância com Forge 43.5.0. Use o mesmo JAR no cliente e no servidor dedicado. Para atualizar o mod em um mundo em uso, faça uma cópia do mundo primeiro.
 
 ## Central da Ilha
 
 - Fabrique a Central com quatro obsidianas nos cantos, dois tijolos de pedra acima e abaixo do centro, dois lingotes de ferro aos lados e um bloco de redstone no centro. Com comandos habilitados, `/give @s skyisland:island_core` também dá o bloco.
-- Posicione a Central onde a superfície deverá ficar. Deixe livres a área circular de 25 blocos de diâmetro e as dez camadas abaixo. A Central começará no nível 0.
-- Abra a interface com o botão direito. Insira terra e tijolos de pedra diretamente, com Shift ou por funis. Use **Depositar XP** quando possuir todos os níveis que faltam. A ativação custa 5 níveis de XP, 100 blocos de terra e 25 tijolos de pedra. Cada nível acrescenta 1 nível de XP, 50 terras e 25 tijolos ao próximo custo. Cada slot mostra quanto falta, aceita só essa quantidade e fica colorido quando o material está pronto.
-- A Central verifica o terreno e o território quando reúne os recursos. Depois que a verificação liberar o botão, clique em **Ativar Ilha** ou **Expandir Ilha**. O diâmetro aumenta em etapas separadas por 50 ticks. Uma etapa pode levar mais tempo se houver chunks para carregar ou se o servidor atingir o limite de blocos por tick. Durante a expansão a Central mantém a borda antiga até a etapa final e preserva os blocos e escavações da área antiga.
+- Posicione a Central onde a superfície deverá ficar. Deixe livres a área circular de 31 blocos de diâmetro e as dez camadas abaixo. A Central começará no nível 0.
+- Abra a interface com o botão direito. Insira terra e tijolos de pedra diretamente, com Shift ou por funis. Use **Depositar XP** quando possuir todos os níveis que faltam. A ativação e cada expansão custam 5 níveis de XP. A ativação exige 100 blocos de terra e 25 tijolos de pedra. Cada nível acrescenta 50 terras e 25 tijolos ao próximo custo. Cada slot mostra quanto falta, aceita só essa quantidade e fica colorido quando o material está pronto.
+- A Central verifica o terreno e o território. Depois que a verificação liberar o botão, clique em **Ativar Ilha** ou **Expandir Ilha**. Uma expansão regular aumenta o raio em cinco blocos, um bloco por etapa separada por pelo menos 50 ticks. O carregamento de chunks e o limite de blocos por tick podem prolongar uma etapa. Durante a expansão a Central mantém a borda antiga até a etapa final e preserva os blocos e escavações da área antiga.
+- No modo Criativo, a Central libera a ativação e a expansão gratuitamente. O servidor usa o modo de jogo atual na autorização. Confirmações de obstáculos, território e etapas de construção também se aplicam ao Criativo.
 - Se houver obstáculos na expansão, a Central mostra os níveis, as dimensões e as contagens por tipo de bloco ou entidade. **Cancelar** volta à Central com os recursos no depósito. **Confirmar Expansão** revalida a área e, com a aprovação atualizada, reserva o custo normal. A construção deixa livres as posições ocupadas por blocos ou entidades, inclusive os que aparecerem durante a obra. As regras de território continuam valendo.
 - Para mover a Central, confirme **Desvincular** e quebre o bloco. O item que guarda os recursos contém uma referência de uso único ao armazenamento daquele mundo. Para voltar a gerenciar a ilha, coloque uma Central na coordenada original e pressione **Revincular**.
 
@@ -22,6 +23,8 @@ Selecione **Sky Island** na opção de tipo de mundo na criação do mundo. O Mi
 O Overworld de mundos novos usa exclusivamente o bioma **Sky Island**, com o clima de Planícies, água verde-turquesa e névoa subaquática da mesma tonalidade. Mundos Sky Island criados até a versão 1.0.2 continuam com o bioma salvo, inclusive nos chunks que forem gerados depois da atualização. O Minecraft armazena o bioma no gerador e nos chunks já explorados. A versão 1.0.3 usa os dados salvos para evitar reescrever esses chunks.
 
 Slimes são os únicos monstros que nascem naturalmente no novo bioma. Podem nascer em qualquer altitude durante os ticks diurnos (0 a 11999), sobre terra ou grama, com céu desobstruído e luz artificial zero. Podem nascer sob o sol e perto do ponto de nascimento do mundo, a pelo menos 8 blocos do jogador mais próximo. Por padrão, 25% das tentativas elegíveis passam pelo sorteio. A geração natural usa grupos de 1 a 2 e é pausada quando já há dois slimes vivos na vizinhança de 64 blocos. À noite os slimes existentes continuam ativos. Geradores, comandos, ovos de invocação e a divisão de slimes seguem suas próprias regras. Os animais de Planícies, lulas e salmões podem nascer se houver habitat adequado.
+
+Ilhas das versões anteriores conservam seu nível e seu território original ao abrir o mundo. Uma expansão nova parte da área antiga e cresce até as dimensões do próximo nível. A primeira expansão após a atualização pode precisar de mais etapas para alcançar o novo raio. Obras já autorizadas retomam o plano e a reserva gravados. Ilhas que já chegaram ao nível 33 ou acima conservam suas dimensões e recursos e ficam no limite de expansão.
 
 ## Desenvolvimento
 

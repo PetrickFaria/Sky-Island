@@ -55,7 +55,7 @@ final class ExpansionObstacles {
 
     static Snapshot inspect(ServerLevel world, IslandData.Island island, IslandData.Job job) {
         if (island.level == 0) return new Snapshot(Map.of(), Map.of());
-        AABB area = buildArea(island, job.target);
+        AABB area = buildArea(island, job.plan.target());
         Map<UUID, ObjectInPath> entities = entitiesInPath(world, island, job, area, Entity::isAlive);
         for (var entry : job.scannedEntities.entrySet()) {
             var chunk = entry.getKey();
@@ -74,25 +74,24 @@ final class ExpansionObstacles {
 
     static void scanChunk(ServerLevel world, IslandData.Island island, IslandData.Job job, ChunkPos chunk) {
         if (job.scannedEntities.containsKey(chunk)) return;
-        AABB area = buildArea(island, job.target);
+        AABB area = buildArea(island, job.plan.target());
         var chunkArea = new AABB(chunk.getMinBlockX(), area.minY, chunk.getMinBlockZ(),
                 chunk.getMaxBlockX() + 1, area.maxY, chunk.getMaxBlockZ() + 1);
         job.scannedEntities.put(chunk, entitiesInPath(world, island, job, area.intersect(chunkArea),
                 entity -> entity.isAlive() && entity.chunkPosition().equals(chunk)));
     }
 
-    private static AABB buildArea(IslandData.Island island, int target) {
+    private static AABB buildArea(IslandData.Island island, IslandShape.Footprint target) {
         BlockPos center = island.address.core();
-        int size = IslandShape.diameter(target);
-        BlockPos min = center.offset(IslandShape.min(size), 1 - IslandShape.HEIGHT, IslandShape.min(size));
-        BlockPos max = center.offset(IslandShape.max(size), 0, IslandShape.max(size));
+        BlockPos min = center.offset(target.min(), 1 - IslandShape.HEIGHT, target.min());
+        BlockPos max = center.offset(target.max(), 0, target.max());
         return new AABB(min, max.offset(1, 1, 1));
     }
 
     private static Map<UUID, ObjectInPath> entitiesInPath(ServerLevel world, IslandData.Island island, IslandData.Job job,
                                                          AABB area, Predicate<Entity> filter) {
         BlockPos center = island.address.core();
-        AABB constructionArea = buildArea(island, job.target);
+        AABB constructionArea = buildArea(island, job.plan.target());
         Map<UUID, ObjectInPath> entities = new HashMap<>();
         for (Entity entity : world.getEntities((Entity) null, area, filter)) {
             AABB box = entity.getBoundingBox().intersect(constructionArea);
@@ -101,7 +100,7 @@ final class ExpansionObstacles {
                     Mth.ceil(box.maxX) - 1, Mth.ceil(box.maxY) - 1, Mth.ceil(box.maxZ) - 1)) {
                 BlockPos offset = pos.subtract(center);
                 if (box.intersects(new AABB(pos)) && !job.obstacles.containsKey(pos)
-                        && (IslandShape.addsBlock(job.target, offset.getX(), offset.getY(), offset.getZ())
+                        && (job.plan.addsBlock(offset.getX(), offset.getY(), offset.getZ())
                         || IslandConstruction.ownsOldRim(island, offset))) {
                     cells.add(pos.immutable());
                 }

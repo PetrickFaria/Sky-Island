@@ -8,104 +8,125 @@ import java.util.Map;
 
 final class IslandShape {
     static final int HEIGHT = 11;
-    static final int MAX_LEVEL = 66;
-    private static final int MAX_DIAMETER = diameter(MAX_LEVEL);
-    private static final int RIM_OFFSET = MAX_DIAMETER / 2;
-    private static final int RIM_STRIDE = MAX_DIAMETER + 1;
-    private static final Map<Integer, List<Cell>> PLANS = new LinkedHashMap<>(8, 0.75f, true);
+    static final int MAX_LEVEL = 33;
+    static final int MAX_RADIUS = 175;
+    static final int XP_COST = 5;
+
+    // Keep the exact coordinate-to-bit mapping used by existing worlds.
+    private static final int RIM_STRIDE = 351;
+    private static final Map<Plan, List<Cell>> PLANS = new LinkedHashMap<>(8, 0.75f, true);
 
     enum Material { DIRT, BRICKS, OLD_RIM, NEW_RIM }
     record Cell(int x, int y, int z, Material material, int diameter) {
-        int rimIndex() { return (x + RIM_OFFSET) * RIM_STRIDE + z + RIM_OFFSET; }
+        int rimIndex() { return (x + MAX_RADIUS) * RIM_STRIDE + z + MAX_RADIUS; }
+    }
+
+    record Footprint(int diameter, boolean legacy) {
+        int min() { return -diameter / 2; }
+        int max() { return (diameter - 1) / 2; }
+
+        boolean fits(int x, int z) {
+            if (diameter <= 0 || x < min() || x > max() || z < min() || z > max()) return false;
+            if (!legacy) return x * x + z * z <= max() * max();
+
+            // Reproduce the old symmetric odd and offset even disks, including
+            // the extra diagonal cells held by the old territory.
+            if ((diameter & 1) != 0) return legacyDisk(diameter, x, z);
+            int dx = 2 * x + 1;
+            int dz = 2 * z + 1;
+            return legacyDisk(diameter - 1, x, z)
+                    || (dx * dx + dz * dz <= diameter * diameter && legacyDisk(diameter + 1, x, z));
+        }
+
+        boolean rim(int x, int z) {
+            return fits(x, z) && (!fits(x - 1, z) || !fits(x + 1, z) || !fits(x, z - 1) || !fits(x, z + 1));
+        }
+    }
+
+    record Plan(Footprint source, Footprint target) {
+        boolean addsBlock(int x, int y, int z) {
+            if (y < 1 - HEIGHT || y > 0 || (x == 0 && y == 0 && z == 0)) return false;
+            return target.fits(x, z) && (!source.fits(x, z) || (y == 0 && target.rim(x, z)));
+        }
+
+        List<Cell> cells() {
+            synchronized (PLANS) {
+                List<Cell> cells = PLANS.computeIfAbsent(this, IslandShape::createPlan);
+                if (PLANS.size() > 8) PLANS.remove(PLANS.keySet().iterator().next());
+                return cells;
+            }
+        }
     }
 
     private IslandShape() {}
 
-    static int diameter(int level) { return level == 0 ? 0 : 20 + 5 * level; }
-    static int xp(int target) { return target + 4; }
-    static int min(int diameter) { return -diameter / 2; }
-    static int max(int diameter) { return (diameter - 1) / 2; }
-    static boolean fits(int diameter, int x, int z) {
-        if (diameter <= 0 || x < min(diameter) || x > max(diameter)
-                || z < min(diameter) || z > max(diameter)) return false;
-        if ((diameter & 1) != 0) return centeredDisk(diameter, x, z);
+    static int diameter(int level) { return level == 0 ? 0 : 21 + 10 * level; }
 
-        // The half-block shift in both axes can otherwise lose cells between adjacent
-        // diameters. Clamp the even disk between the surrounding concentric odd disks.
-        int dx = 2 * x + 1;
-        int dz = 2 * z + 1;
-        return centeredDisk(diameter - 1, x, z)
-                || (dx * dx + dz * dz <= diameter * diameter && centeredDisk(diameter + 1, x, z));
+    static Footprint footprint(int level, boolean legacy) {
+        return new Footprint(level == 0 ? 0 : legacy ? 20 + 5 * level : diameter(level), level != 0 && legacy);
     }
 
-    private static boolean centeredDisk(int diameter, int x, int z) {
+    private static boolean legacyDisk(int diameter, int x, int z) {
         return 4 * (x * x + z * z) <= diameter * diameter;
     }
 
-    static boolean rim(int diameter, int x, int z) {
-        return fits(diameter, x, z) && (!fits(diameter, x - 1, z) || !fits(diameter, x + 1, z)
-                || !fits(diameter, x, z - 1) || !fits(diameter, x, z + 1));
-    }
-
-    static boolean addsBlock(int target, int x, int y, int z) {
-        if (y < 1 - HEIGHT || y > 0 || (x == 0 && y == 0 && z == 0)) return false;
-        int size = diameter(target);
-        return fits(size, x, z) && (!fits(diameter(target - 1), x, z) || (y == 0 && rim(size, x, z)));
-    }
-
-    static boolean overlaps(int first, int second, int dx, int dz) {
-        if (Math.abs((long) dx) > MAX_DIAMETER || Math.abs((long) dz) > MAX_DIAMETER) return false;
-        int xMin = Math.max(min(first), dx + min(second));
-        int xMax = Math.min(max(first), dx + max(second));
-        int zMin = Math.max(min(first), dz + min(second));
-        int zMax = Math.min(max(first), dz + max(second));
+    static boolean overlaps(Footprint first, Footprint second, int dx, int dz) {
+        if (first.diameter() == 0 || second.diameter() == 0
+                || Math.abs((long) dx) > 2 * MAX_RADIUS || Math.abs((long) dz) > 2 * MAX_RADIUS) return false;
+        int xMin = Math.max(first.min(), dx + second.min());
+        int xMax = Math.min(first.max(), dx + second.max());
+        int zMin = Math.max(first.min(), dz + second.min());
+        int zMax = Math.min(first.max(), dz + second.max());
         for (int x = xMin; x <= xMax; x++) {
             for (int z = zMin; z <= zMax; z++) {
-                if (fits(first, x, z) && fits(second, x - dx, z - dz)) return true;
+                if (first.fits(x, z) && second.fits(x - dx, z - dz)) return true;
             }
         }
         return false;
     }
 
-    static List<Cell> plan(int target) {
-        if (target < 1 || target > MAX_LEVEL) throw new IllegalArgumentException("Invalid target level");
-        synchronized (PLANS) {
-            List<Cell> plan = PLANS.computeIfAbsent(target, IslandShape::createPlan);
-            if (PLANS.size() > 8) PLANS.remove(PLANS.keySet().iterator().next());
-            return plan;
+    static Plan plan(Footprint source, int targetLevel, boolean legacy) {
+        if (targetLevel < 1 || targetLevel > (legacy ? 66 : MAX_LEVEL)) {
+            throw new IllegalArgumentException("Invalid target level");
         }
+        return new Plan(source, footprint(targetLevel, legacy));
     }
 
-    private static List<Cell> createPlan(int target) {
-        int old = diameter(target - 1);
-        int size = diameter(target);
+    static List<Cell> plan(int targetLevel) {
+        return plan(footprint(targetLevel - 1, false), targetLevel, false).cells();
+    }
+
+    private static List<Cell> createPlan(Plan plan) {
+        Footprint previous = plan.source();
+        Footprint target = plan.target();
+        int first = previous.diameter() == 0 ? target.diameter()
+                : target.legacy() ? previous.diameter() + 1 : 2 * (previous.diameter() / 2 + 1) + 1;
         List<Cell> cells = new ArrayList<>();
-        for (int step = old == 0 ? size : old + 1; step <= size; step++) {
-            int previous = old == 0 ? 0 : step - 1;
+        for (int width = first; width <= target.diameter(); width += target.legacy() ? 1 : 2) {
+            Footprint step = new Footprint(width, target.legacy());
             List<Cell> ring = new ArrayList<>();
-            for (int x = min(step); x <= max(step); x++) {
-                for (int z = min(step); z <= max(step); z++) {
-                    if (!fits(step, x, z) || fits(previous, x, z)) continue;
-                    ring.add(new Cell(x, -10, z, Material.BRICKS, step));
-                    for (int y = -9; y < 0; y++) ring.add(new Cell(x, y, z, Material.DIRT, step));
-                    if ((x != 0 || z != 0) && !rim(size, x, z)) {
-                        ring.add(new Cell(x, 0, z, Material.DIRT, step));
-                    }
+            for (int x = step.min(); x <= step.max(); x++) {
+                for (int z = step.min(); z <= step.max(); z++) {
+                    if (!step.fits(x, z) || previous.fits(x, z)) continue;
+                    ring.add(new Cell(x, -10, z, Material.BRICKS, width));
+                    for (int y = -9; y < 0; y++) ring.add(new Cell(x, y, z, Material.DIRT, width));
+                    if ((x != 0 || z != 0) && !target.rim(x, z)) ring.add(new Cell(x, 0, z, Material.DIRT, width));
                 }
             }
             appendByChunk(cells, ring);
+            previous = step;
         }
-        appendRim(cells, old, size, Material.OLD_RIM);
-        appendRim(cells, size, size, Material.NEW_RIM);
+        appendRim(cells, plan.source(), target.diameter(), Material.OLD_RIM);
+        appendRim(cells, target, target.diameter(), Material.NEW_RIM);
         return List.copyOf(cells);
     }
 
-    private static void appendRim(List<Cell> cells, int diameter, int target, Material material) {
-        if (diameter == 0) return;
+    private static void appendRim(List<Cell> cells, Footprint footprint, int target, Material material) {
+        if (footprint.diameter() == 0) return;
         List<Cell> ring = new ArrayList<>();
-        for (int x = min(diameter); x <= max(diameter); x++) {
-            for (int z = min(diameter); z <= max(diameter); z++) {
-                if (rim(diameter, x, z)) ring.add(new Cell(x, 0, z, material, target));
+        for (int x = footprint.min(); x <= footprint.max(); x++) {
+            for (int z = footprint.min(); z <= footprint.max(); z++) {
+                if (footprint.rim(x, z)) ring.add(new Cell(x, 0, z, material, target));
             }
         }
         appendByChunk(cells, ring);

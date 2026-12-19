@@ -200,16 +200,16 @@ public final class BiomeGameTests {
         List<Set<ChunkPos>> platforms = new ArrayList<>();
         for (int i = 0; i < levels.length; i++) {
             BlockPos center = centers.get(i);
-            int size = IslandShape.diameter(levels[i]);
+            var footprint = IslandShape.footprint(levels[i], false);
             Set<ChunkPos> chunks = new LinkedHashSet<>();
-            for (int x = IslandShape.min(size); x <= IslandShape.max(size); x++) {
-                for (int z = IslandShape.min(size); z <= IslandShape.max(size); z++) {
-                    if (!IslandShape.fits(size, x, z)) continue;
+            for (int x = footprint.min(); x <= footprint.max(); x++) {
+                for (int z = footprint.min(); z <= footprint.max(); z++) {
+                    if (!footprint.fits(x, z)) continue;
                     BlockPos floor = center.offset(x, 0, z);
                     ChunkPos chunk = new ChunkPos(floor);
                     if (chunks.add(chunk)) world.setChunkForced(chunk.x, chunk.z, true);
                     if (i != 0) {
-                        var block = IslandShape.rim(size, x, z) ? Blocks.STONE_BRICKS : Blocks.DIRT;
+                        var block = footprint.rim(x, z) ? Blocks.STONE_BRICKS : Blocks.DIRT;
                         world.setBlock(floor, block.defaultBlockState(), Block.UPDATE_CLIENTS);
                     }
                 }
@@ -218,6 +218,12 @@ public final class BiomeGameTests {
         }
         check(test, world.getBlockState(starter).is(SkyIsland.CORE.get())
                 && IslandData.get(world.getServer()).find(world, starter).level == 1, "automatic level-one island is missing");
+        for (var direction : List.of(Direction.NORTH, Direction.SOUTH, Direction.EAST, Direction.WEST)) {
+            check(test, world.getBlockState(starter.relative(direction, 15)).is(Blocks.STONE_BRICKS)
+                            && world.isEmptyBlock(starter.relative(direction, 16))
+                            && world.getBlockState(starter.relative(direction, 15).below(10)).is(Blocks.STONE_BRICKS),
+                    "initial radius or height differs at " + direction);
+        }
         test.startSequence().thenWaitUntil(() -> {
             for (Set<ChunkPos> chunks : platforms) {
                 for (var chunk : chunks) check(test, world.areEntitiesLoaded(chunk.toLong()), "island chunks loading");

@@ -16,6 +16,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.TicketType;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -44,10 +45,21 @@ final class IslandConstruction {
     }
 
     static void prepare(ServerLevel level, IslandData data, IslandData.Island island) {
+        prepare(level, data, island, false);
+    }
+
+    static void prepare(ServerLevel level, IslandData data, IslandData.Island island, boolean creative) {
         var job = island.job;
         if (job != null && !job.ready) return;
-        Status state = requirements(level, data, island);
+        Status state = siteRequirements(level, data, island);
         if (state == Status.READY) {
+            if (job == null && !creative) {
+                state = materialStatus(island, costs(island));
+                if (state != Status.READY) {
+                    island.status = state;
+                    return;
+                }
+            }
             if (island.obstruction != null) {
                 var chunk = level.getChunkSource().getChunkNow(island.obstruction.getX() >> 4, island.obstruction.getZ() >> 4);
                 if (chunk != null && !chunk.getBlockState(island.obstruction).isAir()) {
@@ -68,21 +80,28 @@ final class IslandConstruction {
     }
 
     static boolean request(ServerLevel level, IslandData data, IslandData.Island island) {
-        return request(level, data, island, null);
+        return request(level, data, island, null, null);
     }
 
-    static ExpansionObstacles.Snapshot review(ServerLevel level, IslandData data, IslandData.Island island) {
-        prepare(level, data, island);
+    static Status statusFor(IslandData.Island island, boolean creative) {
+        if (island.status == Status.READY && !creative) return materialStatus(island, costs(island));
+        return island.status;
+    }
+
+    static ExpansionObstacles.Snapshot review(ServerLevel level, IslandData data, IslandData.Island island,
+                                             boolean creative) {
+        prepare(level, data, island, creative);
         var job = island.job;
-        if (job == null || !job.ready || island.status != Status.READY) return null;
+        if (job == null || !job.ready || statusFor(island, creative) != Status.READY) return null;
         return ExpansionObstacles.inspect(level, island, job);
     }
 
     static boolean request(ServerLevel level, IslandData data, IslandData.Island island,
-                           ExpansionObstacles.Snapshot approved) {
-        var current = review(level, data, island);
+                           ExpansionObstacles.Snapshot approved, Player player) {
+        boolean creative = player != null && player.isCreative();
+        var current = review(level, data, island, creative);
         if (current == null || (approved == null ? !current.empty() : current.hasNewObstacles(approved))) return false;
-        authorize(level, data, island, island.job);
+        authorize(level, data, island, island.job, creative);
         return true;
     }
 
@@ -95,7 +114,7 @@ final class IslandConstruction {
     }
 
     static boolean ownsOldRim(IslandData.Island island, BlockPos offset) {
-        return offset.getY() == 0 && IslandShape.rim(IslandShape.diameter(island.level), offset.getX(), offset.getZ())
+        return offset.getY() == 0 && island.footprint().rim(offset.getX(), offset.getZ())
                 && island.rim.get(new IslandShape.Cell(offset.getX(), 0, offset.getZ(), Material.OLD_RIM, 0).rimIndex());
     }
 
@@ -110,20 +129,20 @@ final class IslandConstruction {
         island.job = null;
     }
 
-    private static Status requirements(ServerLevel world, IslandData data, IslandData.Island island) {
+    private static Status siteRequirements(ServerLevel world, IslandData data, IslandData.Island island) {
         if (island.level >= IslandShape.MAX_LEVEL) return Status.MAX;
         if (island.level != 0 && !island.linked) return Status.DETACHED;
         if (!world.getBlockState(island.address.core()).is(SkyIsland.CORE.get())) return Status.MISSING_CORE;
-        int size = IslandShape.diameter(island.next());
+        var target = IslandShape.footprint(island.next(), false);
         BlockPos center = island.address.core();
-        if (!valid(world, center.offset(IslandShape.min(size), -10, IslandShape.min(size)))
-                || !valid(world, center.offset(IslandShape.max(size), 0, IslandShape.max(size)))) return Status.LIMITS;
+        if (!valid(world, center.offset(target.min(), 1 - IslandShape.HEIGHT, target.min()))
+                || !valid(world, center.offset(target.max(), 0, target.max()))) return Status.LIMITS;
         if (data.conflicts(island, island.next())) return Status.TERRITORY;
-        return materialStatus(island, costs(island));
+        return Status.READY;
     }
 
     static Status materialStatus(IslandData.Island island, IslandCosts cost) {
-        if (island.xp < IslandShape.xp(island.next())) return Status.XP;
+        if (island.xp < IslandShape.XP_COST) return Status.XP;
         if (island.dirt < cost.dirt()) return Status.DIRT;
         if (island.bricks < cost.bricks()) return Status.BRICKS;
         return Status.READY;
@@ -157,7 +176,7 @@ final class IslandConstruction {
                                Set<ChunkRequest> requests) {
         BlockPos center = island.address.core();
         IslandData.Job job = island.job;
-        List<IslandShape.Cell> plan = IslandShape.plan(job.target);
+        List<IslandShape.Cell> plan = job.plan.cells();
         long now = world.getGameTime();
         if (job.authorized && now < job.stageAt) return 0;
         if (world.hasChunkAt(center) && !world.getBlockState(center).is(SkyIsland.CORE.get())) {
@@ -259,7 +278,7 @@ final class IslandConstruction {
             island.rim.and(job.reusable);
             data.setDirty();
         }
-        Status result = requirements(world, data, island);
+        Status result = siteRequirements(world, data, island);
         if (result != Status.READY) {
             blocked(data, island, result, 0, world);
             return;
@@ -269,12 +288,13 @@ final class IslandConstruction {
         island.status = Status.READY;
     }
 
-    private static void authorize(ServerLevel world, IslandData data, IslandData.Island island, IslandData.Job job) {
+    private static void authorize(ServerLevel world, IslandData data, IslandData.Island island, IslandData.Job job,
+                                  boolean creative) {
         IslandCosts cost = costs(island);
         job.reusable.and(island.rim);
-        job.xp = IslandShape.xp(job.target);
-        job.dirt = cost.dirt();
-        job.bricks = cost.bricks();
+        job.xp = creative ? 0 : IslandShape.XP_COST;
+        job.dirt = creative ? 0 : cost.dirt();
+        job.bricks = creative ? 0 : cost.bricks();
         job.cursor = 0;
         job.stageAt = job.target == 1 ? 0 : world.getGameTime() + STAGE_TICKS;
         data.endCheck(island);
@@ -323,6 +343,7 @@ final class IslandConstruction {
 
     private static void finish(ServerLevel world, IslandData data, IslandData.Island island, IslandData.Job job) {
         island.level = job.target;
+        island.legacyShape = job.plan.target().legacy();
         island.rim = job.newRim;
         // Older authorized jobs already paid their original quote. Refund only unused
         // parts of that reservation, without drawing from the current stock a second time.
@@ -332,7 +353,7 @@ final class IslandConstruction {
         }
         releaseTicket(world, island);
         island.job = null;
-        island.status = island.level == IslandShape.MAX_LEVEL ? Status.MAX : Status.READY;
+        island.status = island.level >= IslandShape.MAX_LEVEL ? Status.MAX : Status.READY;
         data.setDirty();
         effects(world, island.address.core(), true);
     }

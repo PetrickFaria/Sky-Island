@@ -105,7 +105,7 @@ final class IslandScreen extends AbstractContainerScreen<IslandMenu> {
         boolean busy = (flags & IslandMenu.BUSY) != 0;
         boolean canUpgrade = !busy && (level == 0 || linked) && level < IslandShape.MAX_LEVEL;
         int remainingXp = IslandMenu.xpRemaining(level, menu.get(Field.XP));
-        xp.active = canUpgrade && remainingXp > 0 && playerXp() >= remainingXp;
+        xp.active = canUpgrade && !creative() && remainingXp > 0 && playerXp() >= remainingXp;
         expand.active = (flags & IslandMenu.CAN_EXPAND) != 0;
         expand.setMessage(tr(level == 0 ? "button.activate" : "button.expand"));
         link.visible = level != 0;
@@ -146,9 +146,19 @@ final class IslandScreen extends AbstractContainerScreen<IslandMenu> {
         int level = menu.get(Field.LEVEL);
         int next = level < IslandShape.MAX_LEVEL ? level + 1 : 0;
         label(pose, title, 7);
-        label(pose, tr("label.level", level, IslandShape.MAX_LEVEL), 19);
-        label(pose, tr("label.dimensions", dimensions(level), dimensions(next)), 31);
-        label(pose, tr("label.xp", menu.get(Field.XP), next == 0 ? 0 : IslandShape.xp(next)), 43);
+        label(pose, tr(level > IslandShape.MAX_LEVEL ? "label.legacy_level" : "label.level", level, IslandShape.MAX_LEVEL), 19);
+        label(pose, tr("label.dimensions", dimensions(menu.get(Field.DIAMETER)), dimensions(menu.get(Field.NEXT_DIAMETER))), 31);
+        if (creative() && next != 0) {
+            Component notice = tr("label.creative");
+            float scale = Math.min(1f, 134f / font.width(notice));
+            pose.pushPose();
+            pose.translate(8, 43, 0);
+            pose.scale(scale, scale, 1);
+            font.draw(pose, notice, 0, 0, 0x404040);
+            pose.popPose();
+        } else {
+            label(pose, tr("label.xp", menu.get(Field.XP), next == 0 ? 0 : IslandShape.XP_COST), 43);
+        }
         for (int index = 0; index < 2; index++) {
             var slot = menu.slots.get(index);
             int y = slot.y + 5;
@@ -156,8 +166,8 @@ final class IslandScreen extends AbstractContainerScreen<IslandMenu> {
             font.draw(pose, material, 240 - font.width(material), y, 0x404040);
             if (level < IslandShape.MAX_LEVEL) {
                 boolean ready = materialReady(index);
-                font.draw(pose, tr(ready ? "material.ready" : "material.waiting"),
-                        slot.x + 22, y, ready ? 0x176021 : 0x9e2020);
+                font.draw(pose, tr(creative() ? "material.optional" : ready ? "material.ready" : "material.waiting"),
+                        slot.x + 22, y, creative() ? 0x404040 : ready ? 0x176021 : 0x9e2020);
             }
         }
         IslandData.Status status = IslandData.Status.values()[menu.get(Field.STATUS)];
@@ -165,9 +175,12 @@ final class IslandScreen extends AbstractContainerScreen<IslandMenu> {
         font.draw(pose, playerInventoryTitle, 44, 150, 0x404040);
     }
 
-    private Component dimensions(int level) {
-        int size = IslandShape.diameter(level);
-        return level == 0 ? Component.literal("—") : Component.literal(size + " × " + size + " × " + IslandShape.HEIGHT);
+    private Component dimensions(int size) {
+        return size == 0 ? Component.literal("—") : Component.literal(size + " × " + size + " × " + IslandShape.HEIGHT);
+    }
+
+    private boolean creative() {
+        return (menu.get(Field.FLAGS) & IslandMenu.CREATIVE) != 0;
     }
 
     private void label(PoseStack pose, Component text, int y) { font.draw(pose, text, 8, y, 0x404040); }
@@ -180,7 +193,9 @@ final class IslandScreen extends AbstractContainerScreen<IslandMenu> {
         renderTooltip(pose, mouseX, mouseY);
         if (isHovering(8, 107, 74, 19, mouseX, mouseY)) {
             int remaining = IslandMenu.xpRemaining(menu.get(Field.LEVEL), menu.get(Field.XP));
-            if (remaining > 0) {
+            if (creative()) {
+                renderTooltip(pose, tr("tooltip.xp_stored", menu.get(Field.XP)), mouseX, mouseY);
+            } else if (remaining > 0) {
                 renderTooltip(pose, tr(playerXp() < remaining ? "tooltip.xp_short" : "tooltip.xp", remaining), mouseX, mouseY);
             }
         } else if (hoveringMaterial(0, mouseX, mouseY)) {
@@ -201,7 +216,7 @@ final class IslandScreen extends AbstractContainerScreen<IslandMenu> {
     private void renderXpBar(PoseStack pose, int x, int y) {
         int level = menu.get(Field.LEVEL);
         if (level >= IslandShape.MAX_LEVEL) return;
-        int cost = IslandShape.xp(level + 1);
+        int cost = IslandShape.XP_COST;
         int paid = cost - IslandMenu.xpRemaining(level, menu.get(Field.XP));
         RenderSystem.setShader(GameRenderer::getPositionTexShader);
         RenderSystem.setShaderTexture(0, GUI_ICONS_LOCATION);
@@ -226,11 +241,11 @@ final class IslandScreen extends AbstractContainerScreen<IslandMenu> {
         int x = leftPos + slot.x;
         int y = topPos + slot.y;
         ItemStack stack = new ItemStack(IslandCoreEntity.item(index));
-        if (materialReady(index)) itemRenderer.renderGuiItem(stack, x, y);
+        if (creative() || materialReady(index)) itemRenderer.renderGuiItem(stack, x, y);
         else renderGrayItem(stack, x, y);
 
         int remaining = menu.supply(index).remaining();
-        if (remaining <= 0) return;
+        if (creative() || remaining <= 0) return;
         String count = Integer.toString(remaining);
         int width = font.width(count);
         float scale = Math.min(1f, 15f / (width + 1));
@@ -263,6 +278,11 @@ final class IslandScreen extends AbstractContainerScreen<IslandMenu> {
 
     private void materialTooltip(PoseStack pose, int index, int x, int y) {
         var supply = menu.supply(index);
+        if (creative() && menu.get(Field.LEVEL) < IslandShape.MAX_LEVEL) {
+            renderComponentTooltip(pose, List.of(IslandCoreEntity.item(index).getDescription(),
+                    tr("material.stored", supply.stored()), tr("material.optional")), x, y);
+            return;
+        }
         Component state = menu.get(Field.LEVEL) >= IslandShape.MAX_LEVEL
                 ? Component.translatable(IslandData.Status.MAX.translation())
                 : materialReady(index) ? tr("material.ready") : tr("material.remaining", supply.remaining());

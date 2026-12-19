@@ -44,7 +44,7 @@ final class IslandData extends SavedData {
         final Address address;
         final UUID id;
         int level, dirt, bricks, xp;
-        boolean linked;
+        boolean linked, legacyShape;
         BitSet rim = new BitSet();
         Job job;
         BlockPos obstruction;
@@ -62,11 +62,13 @@ final class IslandData extends SavedData {
         }
 
         int next() { return level + 1; }
-        int territory() { return IslandShape.diameter(job != null && job.authorized ? job.target : level); }
+        IslandShape.Footprint footprint() { return IslandShape.footprint(level, legacyShape); }
+        IslandShape.Footprint territory() { return job != null && job.authorized ? job.plan.target() : footprint(); }
     }
 
     static final class Job {
         final int target;
+        final IslandShape.Plan plan;
         boolean ready, authorized;
         boolean legacyMaterials;
         int cursor, dirt, bricks, xp;
@@ -78,7 +80,10 @@ final class IslandData extends SavedData {
         final Map<BlockPos, Block> obstacles = new LinkedHashMap<>();
         final Map<ChunkPos, Map<UUID, ExpansionObstacles.ObjectInPath>> scannedEntities = new LinkedHashMap<>();
 
-        Job(int target) { this.target = target; }
+        Job(Island island, int target, boolean legacyPlan) {
+            this.target = target;
+            this.plan = IslandShape.plan(island.footprint(), target, legacyPlan);
+        }
     }
 
     private record Vault(int dirt, int bricks, int xp) {
@@ -103,7 +108,7 @@ final class IslandData extends SavedData {
     Island find(ServerLevel level, BlockPos pos) { return islands.get(Address.at(level, pos)); }
 
     void beginCheck(Island island) {
-        island.job = new Job(island.next());
+        island.job = new Job(island, island.next(), false);
         checking.add(island);
     }
 
@@ -117,7 +122,7 @@ final class IslandData extends SavedData {
             if (!island.address.dimension().equals(level.dimension().location())) continue;
             BlockPos center = island.address.core();
             BlockPos offset = pos.subtract(center);
-            if (!IslandShape.addsBlock(island.job.target, offset.getX(), offset.getY(), offset.getZ())) continue;
+            if (!island.job.plan.addsBlock(offset.getX(), offset.getY(), offset.getZ())) continue;
             if (island.level > 0) {
                 IslandConstruction.recordObstacle(island, island.job, pos, next);
                 continue;
@@ -176,13 +181,13 @@ final class IslandData extends SavedData {
     }
 
     boolean conflicts(Island island, int target) {
-        int size = IslandShape.diameter(target);
+        var footprint = IslandShape.footprint(target, false);
         BlockPos center = island.address.core();
         for (Island other : islands.values()) {
-            if (other == island || other.territory() == 0
+            if (other == island || other.territory().diameter() == 0
                     || !other.address.dimension().equals(island.address.dimension())) continue;
             BlockPos neighbor = other.address.core();
-            if (IslandShape.overlaps(size, other.territory(),
+            if (IslandShape.overlaps(footprint, other.territory(),
                     neighbor.getX() - center.getX(), neighbor.getZ() - center.getZ())) return true;
         }
         return false;
@@ -194,7 +199,7 @@ final class IslandData extends SavedData {
             if (pos.getY() != center.getY() || !island.address.dimension().equals(level.dimension().location())) continue;
             int x = pos.getX() - center.getX();
             int z = pos.getZ() - center.getZ();
-            if (Math.abs(x) > 175 || Math.abs(z) > 175) continue;
+            if (Math.abs(x) > IslandShape.MAX_RADIUS || Math.abs(z) > IslandShape.MAX_RADIUS) continue;
             int index = new IslandShape.Cell(x, 0, z, IslandShape.Material.OLD_RIM, 0).rimIndex();
             if (island.rim.get(index)) {
                 island.rim.clear(index);
@@ -216,6 +221,7 @@ final class IslandData extends SavedData {
             tag.putLong("center", island.address.core().asLong());
             tag.putUUID("id", island.id);
             tag.putInt("level", island.level);
+            tag.putBoolean("legacyShape", island.legacyShape);
             tag.putBoolean("linked", island.linked);
             tag.putLongArray("rim", island.rim.toLongArray());
             tag.putInt("dirt", island.dirt);
@@ -239,6 +245,7 @@ final class IslandData extends SavedData {
     private static CompoundTag saveJob(Job job) {
         var tag = new CompoundTag();
         tag.putInt("target", job.target);
+        tag.putBoolean("legacyPlan", job.plan.target().legacy());
         tag.putInt("cursor", job.cursor);
         tag.putInt("dirt", job.dirt);
         tag.putInt("bricks", job.bricks);
@@ -259,6 +266,8 @@ final class IslandData extends SavedData {
             var address = new Address(ResourceLocation.tryParse(tag.getString("dimension")), BlockPos.of(tag.getLong("center")));
             var island = new Island(address, tag.getUUID("id"));
             island.level = tag.getInt("level");
+            // Earlier versions encoded the physical layout in the level alone.
+            island.legacyShape = island.level > 0 && (!tag.contains("legacyShape") || tag.getBoolean("legacyShape"));
             island.linked = tag.getBoolean("linked");
             island.rim = BitSet.valueOf(tag.getLongArray("rim"));
             island.dirt = tag.getInt("dirt");
@@ -267,7 +276,8 @@ final class IslandData extends SavedData {
             island.status = island.linked || island.level == 0 ? Status.READY : Status.DETACHED;
             if (tag.contains("job", Tag.TAG_COMPOUND)) {
                 CompoundTag saved = tag.getCompound("job");
-                var job = new Job(saved.getInt("target"));
+                var job = new Job(island, saved.getInt("target"),
+                        !saved.contains("legacyPlan") || saved.getBoolean("legacyPlan"));
                 job.authorized = true;
                 job.cursor = saved.getInt("cursor");
                 job.dirt = saved.getInt("dirt");

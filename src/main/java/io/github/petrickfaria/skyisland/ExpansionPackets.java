@@ -15,7 +15,7 @@ import net.minecraftforge.network.PacketDistributor;
 import net.minecraftforge.network.simple.SimpleChannel;
 
 final class ExpansionPackets {
-    private static final String PROTOCOL = "1";
+    private static final String PROTOCOL = "2";
     private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             ResourceLocation.fromNamespaceAndPath(SkyIsland.ID, "expansion"), () -> PROTOCOL,
             PROTOCOL::equals, PROTOCOL::equals);
@@ -37,9 +37,11 @@ final class ExpansionPackets {
         CHANNEL.sendToServer(new Decision(preview.menuId(), preview.revision(), confirmed));
     }
 
-    record Preview(int menuId, int revision, int level, int target, int occupied, List<ExpansionObstacles.Row> rows) {
+    record Preview(int menuId, int revision, int level, int target, int currentDiameter, int targetDiameter,
+                   int occupied, List<ExpansionObstacles.Row> rows) {
         void encode(FriendlyByteBuf buf) {
-            buf.writeVarInt(menuId).writeVarInt(revision).writeVarInt(level).writeVarInt(target).writeVarInt(occupied);
+            buf.writeVarInt(menuId).writeVarInt(revision).writeVarInt(level).writeVarInt(target)
+                    .writeVarInt(currentDiameter).writeVarInt(targetDiameter).writeVarInt(occupied);
             buf.writeCollection(rows, (out, row) -> {
                 out.writeUtf(row.description());
                 out.writeBoolean(row.entity());
@@ -49,6 +51,7 @@ final class ExpansionPackets {
 
         static Preview decode(FriendlyByteBuf buf) {
             return new Preview(buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readVarInt(),
+                    buf.readVarInt(), buf.readVarInt(),
                     buf.readList(in -> new ExpansionObstacles.Row(in.readUtf(), in.readBoolean(), in.readVarInt())));
         }
 

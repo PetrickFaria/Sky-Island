@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.5
+
+- Ilha inicial com raio de 15 blocos. Cada evolução acrescenta 5 blocos de raio, em etapas simétricas. O limite é o nível 33, com raio de 175 blocos.
+- Ativação e expansão custam 5 níveis de XP. A Central mantém o saldo excedente depositado anteriormente e usa os custos de materiais existentes.
+- O modo Criativo pode ativar e expandir gratuitamente. A autorização confere o modo no servidor e aplica as regras de território e de obstáculos.
+- Mundos anteriores conservam os níveis, os territórios e as construções existentes. Obras já autorizadas retomam o plano gravado e a próxima evolução usa as novas dimensões.
+
 ## 1.0.4
 
 - Slimes diurnos podem nascer desde a ilha inicial. A geração natural usa a superfície exposta do bioma, aceita posições próximas ao ponto de nascimento do mundo e exige pelo menos 8 blocos de distância do jogador mais próximo por padrão.

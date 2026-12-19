@@ -85,8 +85,8 @@ final class ExpansionConfirmScreen extends Screen {
         }
         drawCenteredString(pose, font, title, width / 2, 12, 0xffffff);
         explanation.renderCentered(pose, width / 2, 27, 10, 0xe0e0e0);
-        drawString(pose, font, text("current", preview.level(), dimensions(preview.level())), left + 6, currentY, 0xffffff);
-        drawString(pose, font, text("next", preview.target(), dimensions(preview.target())), left + 6, currentY + 11, 0xffffff);
+        drawString(pose, font, text("current", preview.level(), dimensions(preview.currentDiameter())), left + 6, currentY, 0xffffff);
+        drawString(pose, font, text("next", preview.target(), dimensions(preview.targetDiameter())), left + 6, currentY + 11, 0xffffff);
         drawString(pose, font, text("occupied", preview.occupied()), left + 6, currentY + 22, 0xffffff);
         drawString(pose, font, text("obstacles"), left + 6, currentY + 34, 0xffffa0);
         super.render(pose, mouseX, mouseY, partialTick);
@@ -94,8 +94,7 @@ final class ExpansionConfirmScreen extends Screen {
         if (hovered != null) renderTooltip(pose, hovered, mouseX, mouseY);
     }
 
-    private static String dimensions(int level) {
-        int size = IslandShape.diameter(level);
+    private static String dimensions(int size) {
         return size + " × " + size + " × " + IslandShape.HEIGHT;
     }
 
