@@ -4,7 +4,7 @@ Mod para Minecraft Java Edition 1.19.2 com Forge 43.5.0 e Java 17. A Central da 
 
 ## Instalação
 
-Coloque `Sky-Island-1.0.8.jar` na pasta `mods` de uma instância com Forge 43.5.0. Use o mesmo JAR no cliente e no servidor dedicado. Para atualizar o mod em um mundo em uso, faça uma cópia do mundo primeiro.
+Coloque `Sky-Island-1.0.9.jar` na pasta `mods` de uma instância com Forge 43.5.0. Use o mesmo JAR no cliente e no servidor dedicado. Para atualizar o mod em um mundo em uso, faça uma cópia do mundo primeiro.
 
 ## Central da Ilha
 

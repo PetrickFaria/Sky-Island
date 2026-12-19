@@ -1,5 +1,6 @@
 package io.github.petrickfaria.skyisland;
 
+import java.util.ArrayDeque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -16,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class IslandShapeTest {
     record Position(int x, int y, int z) {}
+    record SurfacePosition(int x, int z) {}
 
     @Test
     void allLevelsMatchDocumentedDimensionsAndExperienceCost() {
@@ -38,8 +40,8 @@ class IslandShapeTest {
     @Test
     void intermediateDisksHaveExactSymmetricBoundsAndContainThePreviousDisk() {
         for (int radius = 16; radius <= 176; radius++) {
-            var disk = new IslandShape.Footprint(2 * radius + 1, HALF_BLOCK);
-            var previous = new IslandShape.Footprint(2 * radius - 1, HALF_BLOCK);
+            var disk = new IslandShape.Footprint(2 * radius + 1, THIN_RIM);
+            var previous = new IslandShape.Footprint(2 * radius - 1, THIN_RIM);
             assertEquals(-radius, disk.min());
             assertEquals(radius, disk.max());
             for (int cap = -4; cap <= 4; cap++) {
@@ -51,11 +53,10 @@ class IslandShapeTest {
                 for (int z = -radius; z <= radius; z++) {
                     int distance = 4 * (x * x + z * z);
                     boolean centered = distance <= (2 * radius + 1) * (2 * radius + 1);
-                    boolean rim = centered && distance > (2 * radius - 1) * (2 * radius - 1);
-                    if (centered != disk.fits(x, z) || rim != disk.rim(x, z) || previous.fits(x, z) && !centered) {
+                    if (centered != disk.fits(x, z) || previous.fits(x, z) && !centered) {
                         fail("Wrong cell at " + x + ", " + z + " for radius " + radius);
                     }
-                    if (rim) {
+                    if (disk.rim(x, z)) {
                         int neighbors = (disk.fits(x - 1, z) ? 1 : 0) + (disk.fits(x + 1, z) ? 1 : 0)
                                 + (disk.fits(x, z - 1) ? 1 : 0) + (disk.fits(x, z + 1) ? 1 : 0);
                         assertTrue(neighbors >= 2, "single-block protrusion at the outer edge");
@@ -66,11 +67,52 @@ class IslandShapeTest {
     }
 
     @Test
+    void eachContourIsOneSymmetricCycleWithExactlyTwoNeighborsPerBrick() {
+        for (int radius = 16; radius <= IslandShape.MAX_RADIUS; radius++) {
+            var disk = new IslandShape.Footprint(2 * radius + 1, THIN_RIM);
+            var old = new IslandShape.Footprint(disk.diameter(), HALF_BLOCK);
+            int brickCount = 0;
+            for (int x = -radius; x <= radius; x++) {
+                for (int z = -radius; z <= radius; z++) {
+                    if (!disk.rim(x, z)) continue;
+                    brickCount++;
+                    assertTrue(old.rim(x, z));
+                    assertTrue(disk.rim(z, x) && disk.rim(-x, z) && disk.rim(x, -z));
+                }
+            }
+            var first = new SurfacePosition(radius, 0);
+            var visited = new HashSet<SurfacePosition>();
+            var frontier = new ArrayDeque<SurfacePosition>();
+            visited.add(first);
+            frontier.add(first);
+            while (!frontier.isEmpty()) {
+                var point = frontier.removeFirst();
+                int neighbors = 0;
+                for (int dx = -1; dx <= 1; dx++) {
+                    for (int dz = -1; dz <= 1; dz++) {
+                        if ((dx == 0 && dz == 0) || !disk.rim(point.x() + dx, point.z() + dz)) continue;
+                        neighbors++;
+                        var neighbor = new SurfacePosition(point.x() + dx, point.z() + dz);
+                        if (visited.add(neighbor)) frontier.addLast(neighbor);
+                    }
+                }
+                assertEquals(2, neighbors, "corner must meet two bricks without a face filler");
+            }
+            assertEquals(brickCount, visited.size(), "all rim blocks must belong to the same cycle");
+            if (radius == 16) assertEquals(92, brickCount);
+        }
+    }
+
+    @Test
     void starterHasBroadCardinalEdgesAndBalancedSteps() {
         var starter = IslandShape.footprint(1);
         int[] widths = IntStream.rangeClosed(-16, 0).map(z ->
                 (int) IntStream.rangeClosed(-16, 16).filter(x -> starter.fits(x, z)).count()).toArray();
         assertArrayEquals(new int[]{9, 13, 17, 21, 23, 25, 27, 27, 29, 29, 31, 31, 33, 33, 33, 33, 33}, widths);
+        assertTrue(starter.rim(4, 16) && starter.rim(5, 15));
+        assertTrue(starter.fits(4, 15) && !starter.rim(4, 15));
+        assertTrue(starter.rim(11, 12) && starter.rim(12, 11));
+        assertTrue(starter.fits(11, 11) && !starter.rim(11, 11));
     }
 
     @ParameterizedTest
@@ -170,7 +212,7 @@ class IslandShapeTest {
         assertTrue(old.fits(-15, 0));
         assertFalse(old.fits(15, 0));
 
-        var plan = IslandShape.plan(old, 3, HALF_BLOCK);
+        var plan = IslandShape.plan(old, 3, THIN_RIM);
         assertEquals(53, plan.target().diameter());
         assertEquals(Set.of(33, 35, 37, 39, 41, 43, 45, 47, 49, 51, 53),
                 plan.cells().stream().map(IslandShape.Cell::diameter).collect(Collectors.toSet()));

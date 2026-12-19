@@ -20,8 +20,8 @@ final class IslandShape {
     private static final Map<Plan, List<Cell>> PLANS = new LinkedHashMap<>(8, 0.75f, true);
 
     enum Material { DIRT, BRICKS, OLD_RIM, NEW_RIM }
-    enum Layout { LEGACY, CENTERED, OUTER_RIM, HALF_BLOCK }
-    static final Layout CURRENT_LAYOUT = Layout.HALF_BLOCK;
+    enum Layout { LEGACY, CENTERED, OUTER_RIM, HALF_BLOCK, THIN_RIM }
+    static final Layout CURRENT_LAYOUT = Layout.THIN_RIM;
 
     record Cell(int x, int y, int z, Material material, int diameter) {
         int rimIndex() {
@@ -53,6 +53,13 @@ final class IslandShape {
 
         boolean rim(int x, int z) {
             if (!fits(x, z)) return false;
+            if (layout == Layout.THIN_RIM) {
+                int minor = Math.min(Math.abs(x), Math.abs(z));
+                int major = Math.max(Math.abs(x), Math.abs(z));
+                // Trace the outermost cell per row of one octant, then reflect it.
+                // At the diagonal, omit the corner if both steps already meet across it.
+                return !fits(minor, major + 1) && (minor != major || fits(minor - 1, major + 1));
+            }
             if (layout == Layout.OUTER_RIM || layout == Layout.HALF_BLOCK) {
                 return !insideDisk(x, z, max() - 1);
             }
@@ -61,7 +68,7 @@ final class IslandShape {
 
         private boolean insideDisk(int x, int z, int radius) {
             // With integer block centers, floor((radius + 0.5)^2) is radius^2 + radius.
-            int threshold = radius * radius + (layout == Layout.HALF_BLOCK ? radius : 0);
+            int threshold = radius * radius + (layout == Layout.HALF_BLOCK || layout == Layout.THIN_RIM ? radius : 0);
             return x * x + z * z <= threshold;
         }
     }
@@ -94,7 +101,7 @@ final class IslandShape {
         int width = switch (layout) {
             case LEGACY -> 20 + 5 * level;
             case CENTERED -> 21 + 10 * level;
-            case OUTER_RIM, HALF_BLOCK -> diameter(level);
+            case OUTER_RIM, HALF_BLOCK, THIN_RIM -> diameter(level);
         };
         return new Footprint(width, layout);
     }

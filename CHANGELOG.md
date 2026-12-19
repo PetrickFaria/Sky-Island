@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.9
+
+- A borda superficial de tijolos de pedra forma uma linha de um bloco, com conexões pelas faces e pelas quinas. A terra ocupa as posições internas das transições. As novas bordas usam o contorno corrigido na geração, na ativação e na expansão.
+
 ## 1.0.8
 
 - A névoa subaquática do bioma Sky Island usa o verde suave `#3A4F34` para reduzir a saturação quando a visão do jogador se adapta ao mergulho. A água na superfície usa `#4D984F`.

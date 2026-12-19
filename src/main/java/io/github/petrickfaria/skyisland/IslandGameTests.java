@@ -113,6 +113,8 @@ public final class IslandGameTests {
         BlockPos rim = pos.east(16);
         BlockPos modified = pos.west(16);
         BlockPos hole = pos.offset(1, -3, 0);
+        BlockPos formerFiller = pos.offset(4, 0, 15);
+        BlockPos playerFiller = pos.offset(-4, 0, 15);
         Set<Integer> widths = new HashSet<>();
         Set<Integer> secondWidths = new HashSet<>();
         test.startSequence()
@@ -121,6 +123,7 @@ public final class IslandGameTests {
                     check(test, world.getBlockState(pos.below(10)).is(Blocks.STONE_BRICKS), "base material incorrect");
                     check(test, world.getBlockState(pos.below(9)).is(Blocks.DIRT), "interior material incorrect");
                     checkEdges(test, world, pos, 15);
+                    checkDiagonal(test, world, pos, 4, 15);
                     check(test, island.xp == 0 && island.dirt == 0 && island.bricks == 0, "initial cost incorrect");
                     var before = IslandConstruction.costs(island);
                     int originalRim = island.rim.cardinality();
@@ -129,6 +132,10 @@ public final class IslandGameTests {
                     check(test, island.rim.cardinality() == originalRim - 1,
                             "replacement identical to old rim retained ownership");
                     check(test, before.equals(IslandConstruction.costs(island)), "rim ownership changed the price");
+                    island.layout = IslandShape.Layout.HALF_BLOCK;
+                    world.setBlockAndUpdate(formerFiller, Blocks.STONE_BRICKS.defaultBlockState());
+                    island.rim.set(new IslandShape.Cell(4, 0, 15, IslandShape.Material.OLD_RIM, 33).rimIndex());
+                    world.setBlockAndUpdate(playerFiller, Blocks.STONE_BRICKS.defaultBlockState());
                     world.removeBlock(hole, false);
                     world.setBlockAndUpdate(pos.above(), Blocks.CHEST.defaultBlockState());
                     fund(island);
@@ -138,7 +145,11 @@ public final class IslandGameTests {
                 .thenExecute(() -> {
                     check(test, widths.equals(Set.of(35, 37, 39, 41, 43)), "wrong intermediate widths: " + widths);
                     checkEdges(test, world, pos, 20);
+                    checkDiagonal(test, world, pos, 10, 18);
                     check(test, world.getBlockState(rim).is(Blocks.DIRT), "old original rim was not replaced");
+                    check(test, world.getBlockState(formerFiller).is(Blocks.DIRT)
+                            && world.getBlockState(playerFiller).is(Blocks.STONE_BRICKS),
+                            "migration did not distinguish the old generated filler from a player's brick");
                     check(test, world.getBlockState(modified).is(Blocks.STONE_BRICKS), "player's replacement was destroyed");
                     check(test, world.getBlockState(hole).isAir(), "old excavation was filled");
                     check(test, world.getBlockState(pos.above()).is(Blocks.CHEST), "player's chest was overwritten");
@@ -150,6 +161,7 @@ public final class IslandGameTests {
                 .thenExecute(() -> {
                     check(test, secondWidths.equals(Set.of(45, 47, 49, 51, 53)), "wrong level-three widths: " + secondWidths);
                     checkEdges(test, world, pos, 25);
+                    checkDiagonal(test, world, pos, 13, 22);
                 })
                 .thenSucceed();
     }
@@ -863,6 +875,15 @@ public final class IslandGameTests {
             }
             check(test, world.getBlockState(edge.below(10)).is(Blocks.STONE_BRICKS), "wrong outer base at " + edge);
         }
+    }
+
+    private static void checkDiagonal(GameTestHelper test, ServerLevel world, BlockPos center, int x, int z) {
+        BlockPos inside = center.offset(x, 0, z);
+        check(test, world.getBlockState(inside.east()).is(Blocks.STONE_BRICKS)
+                        && world.getBlockState(inside.south()).is(Blocks.STONE_BRICKS)
+                        && world.getBlockState(inside).is(Blocks.DIRT)
+                        && world.getBlockState(inside.below(10)).is(Blocks.STONE_BRICKS),
+                "diagonal rim filled the inside corner or changed the base at " + inside);
     }
 
     private static void awaitExpansionButton(GameTestHelper test, IslandMenu menu) {
