@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.12
+
+- Compatibilidade com Superflat World No Slimes 3.2. O bloqueio de slimes desse mod deixa de atingir o bioma Sky Island e continua valendo em mundos superplanos comuns. Outros eventos Forge continuam sendo respeitados.
+- A geração ambiental verifica se a entidade entrou no mundo antes de contabilizar o nascimento. Ative `diagnostics.ambientSpawns` na configuração do mundo para registrar os resultados de cada ciclo. O diagnóstico vem desativado.
+
 ## 1.0.11
 
 - A preparação da expansão usa um orçamento separado da construção e verifica as posições afetadas em lotes por chunk, incluindo a borda antiga. A barra dura pelo menos 100 ticks e só libera a expansão quando as verificações terminam, em Criativo e Sobrevivência.

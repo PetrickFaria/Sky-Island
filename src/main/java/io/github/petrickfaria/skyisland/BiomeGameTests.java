@@ -75,6 +75,14 @@ public final class BiomeGameTests {
         var biomeSource = world.getChunkSource().getGenerator().getBiomeSource();
         check(test, biomeSource.possibleBiomes().size() == 1 && biomeSource.possibleBiomes().contains(sky)
                 && world.getBiome(test.absolutePos(BlockPos.ZERO)).equals(sky), "Overworld biome source is not exclusively Sky Island");
+        var slime = EntityType.SLIME.create(world);
+        var magmaCube = EntityType.MAGMA_CUBE.create(world);
+        Vec3 compatibilityPosition = Vec3.atBottomCenterOf(test.absolutePos(BlockPos.ZERO));
+        slime.setPos(compatibilityPosition);
+        magmaCube.setPos(compatibilityPosition);
+        check(test, SkyIslandSpawning.isSkyIslandSlime(world, slime)
+                        && !SkyIslandSpawning.isSkyIslandSlime(world, magmaCube),
+                "Superflat compatibility did not match only Sky Island slimes");
         check(test, sky.value().getWaterColor() == 0x4D984F && sky.value().getWaterFogColor() == 0x3A4F34,
                 "Sky Island water or fog tint is incorrect");
         check(test, plains.value().getWaterColor() == 0x3F76E4 && plains.value().getWaterFogColor() == 0x050533,
@@ -98,6 +106,8 @@ public final class BiomeGameTests {
                     && other.getChunkSource().getGenerator().getBiomeSource().possibleBiomes().stream()
                         .noneMatch(holder -> holder.is(SkyIslandSpawning.BIOME)),
                     dimension.location() + " has an altered dimension type or biome source");
+            check(test, !SkyIslandSpawning.isSkyIslandSlime(other, slime),
+                    "Superflat compatibility applied in " + dimension.location());
         }
         test.succeed();
     }
@@ -603,6 +613,8 @@ public final class BiomeGameTests {
 
     static void compareVanillaSlimePopulation(GameTestHelper test) {
         ServerLevel world = test.getLevel();
+        check(test, !SkyIslandSpawning.isSkyIslandSlime(world, EntityType.SLIME.create(world)),
+                "Superflat compatibility applied in the Vanilla world");
         ChunkPos chunk = comparisonChunk(world);
         BlockPos pos = chunk.getMiddleBlockPosition(39);
         world.setChunkForced(chunk.x, chunk.z, true);

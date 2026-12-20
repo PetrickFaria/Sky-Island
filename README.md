@@ -54,6 +54,8 @@ O workflow de CI executa JUnit e GameTests e gera um artefato com o JAR, o SHA-2
 
 As opções por mundo ficam em `serverconfig/skyisland-server.toml`. É possível ajustar a entrada por funis, a fila global, o intervalo e o orçamento de blocos e chunks. A capacidade de abastecimento é calculada pela próxima obra. Saldos existentes e excedentes de versões anteriores permanecem disponíveis para uso e retirada.
 
+Para diagnosticar a geração ambiental, defina `ambientSpawns = true` na seção `[diagnostics]` do mesmo arquivo. O log inclui os ciclos de geração, os jogadores elegíveis, as rejeições e as entidades que efetivamente entraram no mundo. A opção vem desativada.
+
 Em `[naturalSlimes]`, ajuste `minimumPlayerDistance` entre 0 e 128 blocos, `probability` entre 0 e 1 e `minGroupSize` e `maxGroupSize` entre 1 e 2. Se o mínimo superar o máximo, o jogo usa o máximo para ambos. A tag de blocos `skyisland:slime_spawnable_on` define as superfícies permitidas.
 
 A proteção usa os hooks do Forge para quebra, explosões e destruição por entidades. Comandos administrativos podem alterar blocos e a proteção de outros mods depende de respeitarem esses hooks. O mod registra a autoria da borda em SavedData e acompanha as alterações de blocos pelo Minecraft em chunks carregados, inclusive para atualizar a prévia da expansão.

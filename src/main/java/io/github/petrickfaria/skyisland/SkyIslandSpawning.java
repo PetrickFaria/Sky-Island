@@ -2,6 +2,7 @@ package io.github.petrickfaria.skyisland;
 
 import java.util.List;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.QuartPos;
 import net.minecraft.core.Registry;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
@@ -10,6 +11,7 @@ import net.minecraft.tags.TagKey;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.entity.MobSpawnType;
 import net.minecraft.world.entity.monster.Enemy;
@@ -60,6 +62,16 @@ public final class SkyIslandSpawning {
         return Level.OVERWORLD.equals(world.dimension()) && IslandEvents.FLOATING.equals(world.dimensionTypeId());
     }
 
+    public static boolean isSkyIslandSlime(ServerLevel world, Entity entity) {
+        if (entity.getType() != EntityType.SLIME || !isSkyWorld(world)) return false;
+        // Forge can fire the join event before a chunk becomes fully accessible.
+        // Sample loaded biome data without waiting for a chunk on the join path.
+        return world.getBiomeManager().withDifferentSource((x, y, z) -> {
+            var chunk = world.getChunkSource().getChunkNow(QuartPos.toSection(x), QuartPos.toSection(z));
+            return chunk == null ? world.getUncachedNoiseBiome(x, y, z) : chunk.getNoiseBiome(x, y, z);
+        }).getBiome(entity.blockPosition()).is(BIOME);
+    }
+
     private static boolean customNaturalSpawn(ServerLevelAccessor world, MobSpawnType reason, BlockPos pos) {
         return reason == MobSpawnType.NATURAL && isSkyBiome(world.getLevel(), pos);
     }
@@ -75,11 +87,21 @@ public final class SkyIslandSpawning {
     }
 
     private static boolean slimeHabitat(ServerLevel world, BlockPos pos) {
-        return world.getDifficulty() != Difficulty.PEACEFUL && isSlimeDay(world)
-                && !world.isOutsideBuildHeight(pos) && world.isEmptyBlock(pos) && world.getBlockState(pos.below()).is(SLIME_GROUND)
-                && world.getBrightness(LightLayer.BLOCK, pos) == 0 && world.canSeeSky(pos)
-                && world.getHeight(Heightmap.Types.WORLD_SURFACE, pos.getX(), pos.getZ()) == pos.getY()
-                && world.noCollision(EntityType.SLIME.getAABB(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5));
+        return slimeHabitatRejection(world, pos) == null;
+    }
+
+    static SpawnDiagnostics.Rejection slimeHabitatRejection(ServerLevel world, BlockPos pos) {
+        if (world.getDifficulty() == Difficulty.PEACEFUL || !isSlimeDay(world)) return SpawnDiagnostics.Rejection.PHASE;
+        if (world.isOutsideBuildHeight(pos)) return SpawnDiagnostics.Rejection.BOUNDS;
+        if (!world.isEmptyBlock(pos) || !world.getBlockState(pos.below()).is(SLIME_GROUND)) {
+            return SpawnDiagnostics.Rejection.SURFACE;
+        }
+        if (world.getBrightness(LightLayer.BLOCK, pos) != 0) return SpawnDiagnostics.Rejection.LIGHT;
+        if (!world.canSeeSky(pos) || world.getHeight(Heightmap.Types.WORLD_SURFACE, pos.getX(), pos.getZ()) != pos.getY()) {
+            return SpawnDiagnostics.Rejection.SKY;
+        }
+        return world.noCollision(EntityType.SLIME.getAABB(pos.getX() + 0.5, pos.getY(), pos.getZ()))
+                ? null : SpawnDiagnostics.Rejection.COLLISION;
     }
 
     static boolean isNightMonster(EntityType<?> type) {

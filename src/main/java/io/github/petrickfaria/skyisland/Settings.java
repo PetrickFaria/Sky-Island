@@ -5,7 +5,7 @@ import net.minecraftforge.common.ForgeConfigSpec;
 final class Settings {
     static final ForgeConfigSpec SPEC;
     static final ForgeConfigSpec.IntValue BLOCKS, INTERVAL, JOBS, CHUNKS;
-    static final ForgeConfigSpec.BooleanValue HOPPERS, EFFECTS;
+    static final ForgeConfigSpec.BooleanValue HOPPERS, EFFECTS, AMBIENT_SPAWN_DIAGNOSTICS;
     static final ForgeConfigSpec.DoubleValue SLIME_SPAWN_PROBABILITY;
     static final ForgeConfigSpec.IntValue SLIME_MIN_GROUP_SIZE, SLIME_MAX_GROUP_SIZE, SLIME_MIN_DISTANCE;
 
@@ -29,6 +29,9 @@ final class Settings {
         SLIME_MAX_GROUP_SIZE = builder.defineInRange("maxGroupSize", 2, 1, 2);
         SLIME_MIN_DISTANCE = builder.comment("Minimum distance in blocks from the closest player for natural Sky Island slimes.")
                 .defineInRange("minimumPlayerDistance", 8, 0, 128);
+        builder.pop().push("diagnostics");
+        AMBIENT_SPAWN_DIAGNOSTICS = builder.comment("Log ambient spawning decisions per pulse and player. Disabled by default.")
+                .define("ambientSpawns", false);
         SPEC = builder.build();
     }
 
