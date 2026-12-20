@@ -355,45 +355,123 @@ public final class IslandGameTests {
                 .thenSucceed();
     }
 
-    @GameTest(template = AREA, batch = "endgame", timeoutTicks = 6000)
-    public static void finalExpansionLoadsTerrainAndStopsAtMaximum(GameTestHelper test) {
+    @GameTest(template = AREA, batch = "endgame", timeoutTicks = 9000)
+    public static void savedLevel33ExpandsThrough37(GameTestHelper test) {
         ServerLevel world = test.getLevel();
-        IslandData data = IslandData.get(world.getServer());
+        IslandData original = IslandData.get(world.getServer());
         BlockPos pos = new BlockPos(1600, 100, 1600);
-        var island = core(world, pos);
-        // The old disk is intentionally excavated. Never regenerate that area.
-        island.level = 32;
-        island.linked = true;
+        var saved = core(world, pos);
+        saved.level = 33;
+        saved.linked = true;
+        saved.dirt = 1750;
+        saved.bricks = 850;
+        saved.xp = 5;
         IslandCoreBlock.setLocked(world, pos, true);
-        fund(island);
-        start(test, world, data, island);
-        var preflight = island.job;
-        int[] preparationTicks = {-1};
-        boolean[] sawUnloaded = {false};
-        boolean[] sawPartial = {false};
-        test.startSequence()
-                .thenWaitUntil(() -> {
-                    sawUnloaded[0] |= island.status == IslandData.Status.WAITING_CHUNK;
-                    if (island.job == preflight && preflight.authorized && preparationTicks[0] == -1) {
-                        preparationTicks[0] = world.getServer().getTickCount() - preflight.checkStartedAt;
-                    }
-                    sawPartial[0] |= island.job != null && island.job.authorized
-                            && island.job.cursor > 0 && island.level == 32;
-                    check(test, island.level == 33, "large expansion incomplete: " + island.status);
-                })
-                .thenExecute(() -> {
-                    check(test, sawUnloaded[0] && sawPartial[0], "large build was not batched or did not acquire chunks");
-                    check(test, preparationTicks[0] >= ExpansionPreparation.MIN_TICKS,
-                            "cold expansion was authorized before its preparation completed");
-                    com.mojang.logging.LogUtils.getLogger().info("Level 32 preparation with cold chunks: {} ticks",
-                            preparationTicks[0]);
-                    checkEdges(test, world, pos, 175);
-                    check(test, world.getBlockState(pos.below()).isAir(), "old interior was rebuilt");
-                    IslandConstruction.prepare(world, data, island);
-                    check(test, island.job == null && island.status == IslandData.Status.MAX
-                            && island.xp == 0 && island.dirt == 0 && island.bricks == 0, "operation above level 33 was accepted");
-                })
-                .thenSucceed();
+        BlockPos oldRim = pos.east(176);
+        world.setBlockAndUpdate(oldRim, Blocks.STONE_BRICKS.defaultBlockState());
+        // This bit was written by 1.0.13 for the eastern cardinal edge.
+        saved.rim.set(351 * 351 + 353 + 176);
+        BlockPos existingChest = pos.east(175);
+        world.setBlockAndUpdate(existingChest, Blocks.CHEST.defaultBlockState());
+
+        var data = IslandData.load(original.save(new net.minecraft.nbt.CompoundTag()));
+        world.getDataStorage().set("skyisland", data);
+        var island = data.find(world, pos);
+        check(test, island.level == 33 && island.linked && island.dirt == 1750
+                && island.bricks == 850 && island.xp == 5, "level-33 save lost its balance or link");
+        var actor = player(test, pos);
+
+        var neededChunks = new HashSet<net.minecraft.world.level.ChunkPos>();
+        for (int target = 34; target <= 37; target++) {
+            for (var cell : IslandShape.plan(target)) {
+                neededChunks.add(new net.minecraft.world.level.ChunkPos(pos.offset(cell.x(), 0, cell.z())));
+            }
+        }
+        var newlyForced = neededChunks.stream().filter(chunk -> world.setChunkForced(chunk.x, chunk.z, true)).toList();
+        Runnable restoreChunks = () -> newlyForced.forEach(chunk -> world.setChunkForced(chunk.x, chunk.z, false));
+        test.runAfterDelay(8900, restoreChunks);
+        var sequence = test.startSequence().thenWaitUntil(() -> check(test,
+                neededChunks.stream().allMatch(chunk -> world.areEntitiesLoaded(chunk.toLong())
+                        && world.getChunkSource().getChunkNow(chunk.x, chunk.z) != null), "outer chunks loading"));
+        for (int level = 34; level <= 37; level++) {
+            int target = level;
+            boolean creative = target == 36;
+            int dirt = 100 + 50 * (target - 1);
+            int bricks = 25 * target;
+            int dirtRadius = 15 + 5 * (target - 1);
+            long[] timing = new long[3];
+            Map<Integer, Long> stageTicks = new LinkedHashMap<>();
+            sequence.thenExecute(() -> {
+                actor.getAbilities().instabuild = creative;
+                if (target == 37) {
+                    var neighbor = data.ensure(world, pos.east(209));
+                    neighbor.level = 1;
+                    check(test, !data.conflicts(island, 36) && data.conflicts(island, 37),
+                            "the new outer ring did not participate in the territory check");
+                    IslandConstruction.prepare(world, data, island, true);
+                    check(test, island.job == null && island.status == IslandData.Status.TERRITORY,
+                            "overlapping level-37 expansion was not blocked");
+                    neighbor.level = 0;
+                }
+                if (target > 34) {
+                    island.xp = 5;
+                    island.dirt = dirt;
+                    island.bricks = bricks;
+                }
+                check(test, IslandConstruction.costs(island).equals(new IslandCosts(dirt, bricks)),
+                        "wrong cost quote at level " + target);
+                timing[0] = world.getGameTime();
+                IslandConstruction.prepare(world, data, island, creative);
+            }).thenWaitUntil(() -> check(test, island.job != null && island.job.ready, "preparation at level " + target))
+                    .thenExecute(() -> {
+                        timing[1] = world.getGameTime();
+                        check(test, timing[1] - timing[0] >= ExpansionPreparation.MIN_TICKS
+                                        && IslandConstruction.request(world, data, island, null, actor),
+                                "could not authorize expansion to " + target);
+                        check(test, island.dirt == (creative ? dirt : 0) && island.bricks == (creative ? bricks : 0)
+                                        && island.xp == (creative ? 5 : 0), "wrong debit at level " + target);
+                    }).thenWaitUntil(() -> {
+                        if (island.job != null && island.job.cursor > 0) {
+                            var job = island.job;
+                            int width = job.plan.cells().get(job.cursor - 1).diameter();
+                            stageTicks.putIfAbsent(width, world.getGameTime());
+                        }
+                        check(test, island.level == target, "building level " + target);
+                    }).thenExecute(() -> {
+                        timing[2] = world.getGameTime();
+                        check(test, island.footprint().diameter() == 2 * (dirtRadius + 1) + 1
+                                        && world.isEmptyBlock(pos.below()) && world.getBlockState(existingChest).is(Blocks.CHEST)
+                                        && world.getBlockState(oldRim).is(Blocks.DIRT),
+                                "new dimensions or existing blocks changed incorrectly");
+                        checkEdges(test, world, pos, dirtRadius);
+                        check(test, stageTicks.size() == 5, "missing construction stages");
+                        long previous = timing[1];
+                        for (long stage : stageTicks.values()) {
+                            check(test, stage - previous >= IslandConstruction.STAGE_TICKS,
+                                    "construction stages ran closer than 50 ticks");
+                            previous = stage;
+                        }
+                        var restored = IslandData.load(data.save(new net.minecraft.nbt.CompoundTag())).find(world, pos);
+                        check(test, restored.level == target && restored.rim.equals(island.rim)
+                                        && restored.rim.get(new IslandShape.Cell(dirtRadius + 1, 0, 0,
+                                                IslandShape.Material.NEW_RIM, 0).rimIndex()),
+                                "the new edge ownership did not survive a save round trip");
+                        com.mojang.logging.LogUtils.getLogger().info(
+                                "Level {} expansion: preparation={} ticks, construction={} ticks, creative={}",
+                                target, timing[1] - timing[0], timing[2] - timing[1], creative);
+                    });
+        }
+        sequence.thenExecute(() -> {
+            island.xp = 5;
+            island.dirt = 1900;
+            island.bricks = 925;
+            IslandConstruction.prepare(world, data, island, true);
+            check(test, island.status == IslandData.Status.MAX && island.job == null
+                            && !IslandConstruction.request(world, data, island, null, actor)
+                            && island.xp == 5 && island.dirt == 1900 && island.bricks == 925,
+                    "level-38 expansion was allowed or charged");
+            restoreChunks.run();
+        }).thenSucceed();
     }
 
     @GameTest(template = AREA, batch = "xp", timeoutTicks = 120)
@@ -440,7 +518,7 @@ public final class IslandGameTests {
         check(test, !secondMenu.clickMenuButton(second, IslandMenu.COLLECT_XP)
                 && second.experienceLevel == 20, "a busy Core collected XP");
         island.job = null;
-        island.level = 33;
+        island.level = IslandShape.MAX_LEVEL;
         check(test, !secondMenu.clickMenuButton(second, IslandMenu.COLLECT_XP)
                 && second.experienceLevel == 20 && island.xp == 0, "a maximum-level Core collected XP");
         island.level = 0;
@@ -893,7 +971,7 @@ public final class IslandGameTests {
         IslandConstruction.prepare(world, migrated, preserved, true);
         check(test, preserved.level == 66 && preserved.territory().diameter() == 350 && preserved.job == null
                         && preserved.status == IslandData.Status.MAX && preserved.dirt == 3401 && preserved.xp == 70,
-                "migration changed a saved island above level 33");
+                "migration changed a legacy island above the modern limit");
         check(test, island.level == 2 && island.layout == IslandShape.Layout.OUTER_RIM
                         && island.footprint().diameter() == 43 && !island.footprint().fits(21, -4)
                         && world.isEmptyBlock(filledCorner) && island.xp == 12,

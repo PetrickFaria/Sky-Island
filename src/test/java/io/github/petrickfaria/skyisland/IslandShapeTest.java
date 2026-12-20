@@ -26,20 +26,24 @@ class IslandShapeTest {
         assertEquals(43, IslandShape.diameter(2));
         assertEquals(343, IslandShape.diameter(32));
         assertEquals(353, IslandShape.diameter(33));
-        assertEquals(33, IslandShape.MAX_LEVEL);
-        assertEquals(176, IslandShape.MAX_RADIUS);
+        assertEquals(363, IslandShape.diameter(34));
+        assertEquals(373, IslandShape.diameter(35));
+        assertEquals(383, IslandShape.diameter(36));
+        assertEquals(393, IslandShape.diameter(37));
+        assertEquals(37, IslandShape.MAX_LEVEL);
+        assertEquals(196, IslandShape.MAX_RADIUS);
         assertEquals(11, IslandShape.HEIGHT);
         assertEquals(5, IslandShape.XP_COST);
-        for (int level = 1; level <= 33; level++) {
+        for (int level = 1; level <= IslandShape.MAX_LEVEL; level++) {
             assertEquals(33 + (level - 1) * 10, IslandShape.diameter(level));
             if (level > 1) assertEquals(10, IslandShape.diameter(level) - IslandShape.diameter(level - 1));
         }
-        assertThrows(IllegalArgumentException.class, () -> IslandShape.plan(34));
+        assertThrows(IllegalArgumentException.class, () -> IslandShape.plan(38));
     }
 
     @Test
     void intermediateDisksHaveExactSymmetricBoundsAndContainThePreviousDisk() {
-        for (int radius = 16; radius <= 176; radius++) {
+        for (int radius = 16; radius <= IslandShape.MAX_RADIUS; radius++) {
             var disk = new IslandShape.Footprint(2 * radius + 1, THIN_RIM);
             var previous = new IslandShape.Footprint(2 * radius - 1, THIN_RIM);
             assertEquals(-radius, disk.min());
@@ -116,7 +120,7 @@ class IslandShapeTest {
     }
 
     @ParameterizedTest
-    @ValueSource(ints = {1, 2, 3, 32, 33})
+    @ValueSource(ints = {1, 2, 3, 32, 33, 34, 35, 36, 37})
     void planProducesExactMaterialsAndMonotonicSteps(int target) {
         var old = IslandShape.footprint(target - 1);
         var targetDisk = IslandShape.footprint(target);
@@ -187,7 +191,7 @@ class IslandShapeTest {
         var first = IslandShape.footprint(1);
         var second = IslandShape.footprint(2);
         var legacy = IslandShape.footprint(2, LEGACY);
-        var max = IslandShape.footprint(33);
+        var max = IslandShape.footprint(37);
         assertFalse(IslandShape.overlaps(first, first, 33, 0));
         assertTrue(IslandShape.overlaps(first, first, 32, 0));
         assertTrue(IslandShape.overlaps(first, first, 32, 8));
@@ -200,8 +204,8 @@ class IslandShapeTest {
         assertTrue(IslandShape.overlaps(second, second, 38, 0));
         assertTrue(IslandShape.overlaps(second, legacy, 36, 0));
         assertFalse(IslandShape.overlaps(legacy, second, 36, 0));
-        assertTrue(IslandShape.overlaps(max, max, 352, 0));
-        assertFalse(IslandShape.overlaps(max, max, 353, 0));
+        assertTrue(IslandShape.overlaps(max, max, 392, 0));
+        assertFalse(IslandShape.overlaps(max, max, 393, 0));
     }
 
     @Test
@@ -224,14 +228,19 @@ class IslandShapeTest {
     @Test
     void rimIndicesExtendTheSavedGridWithoutMovingAnyBits() {
         var indices = new HashSet<Integer>();
-        for (int x = -176; x <= 176; x++) {
-            for (int z = -176; z <= 176; z++) {
-                int index = new IslandShape.Cell(x, 0, z, IslandShape.Material.NEW_RIM, 353).rimIndex();
+        for (int x = -196; x <= 196; x++) {
+            for (int z = -196; z <= 196; z++) {
+                int index = new IslandShape.Cell(x, 0, z, IslandShape.Material.NEW_RIM, 393).rimIndex();
                 assertTrue(indices.add(index));
                 if (Math.abs(x) <= 175 && Math.abs(z) <= 175) assertEquals((x + 175) * 351 + z + 175, index);
+                else if (x == -176 && Math.abs(z) <= 176) assertEquals(351 * 351 + z + 176, index);
+                else if (x == 176 && Math.abs(z) <= 176) assertEquals(351 * 351 + 353 + z + 176, index);
+                else if (z == -176 && Math.abs(x) <= 175) assertEquals(351 * 351 + 706 + x + 175, index);
+                else if (z == 176 && Math.abs(x) <= 175) assertEquals(351 * 351 + 1057 + x + 175, index);
+                else assertTrue(index >= 353 * 353);
             }
         }
-        assertEquals(353 * 353 - 1, indices.stream().mapToInt(Integer::intValue).max().orElseThrow());
+        assertEquals(393 * 393 - 1, indices.stream().mapToInt(Integer::intValue).max().orElseThrow());
     }
 
     @Test
@@ -250,9 +259,13 @@ class IslandShapeTest {
         assertEquals(new IslandCosts(200, 75), IslandCosts.forTarget(3));
         assertEquals(new IslandCosts(250, 100), IslandCosts.forTarget(4));
         assertEquals(new IslandCosts(1700, 825), IslandCosts.forTarget(33));
-        assertEquals(new IslandCosts(0, 0), IslandCosts.forTarget(34));
+        assertEquals(new IslandCosts(1750, 850), IslandCosts.forTarget(34));
+        assertEquals(new IslandCosts(1800, 875), IslandCosts.forTarget(35));
+        assertEquals(new IslandCosts(1850, 900), IslandCosts.forTarget(36));
+        assertEquals(new IslandCosts(1900, 925), IslandCosts.forTarget(37));
+        assertEquals(new IslandCosts(0, 0), IslandCosts.forTarget(38));
 
-        for (int level = 2; level <= 33; level++) {
+        for (int level = 2; level <= IslandShape.MAX_LEVEL; level++) {
             var previous = IslandCosts.forTarget(level - 1);
             var current = IslandCosts.forTarget(level);
             assertEquals(50, current.dirt() - previous.dirt());

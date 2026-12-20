@@ -1,10 +1,10 @@
 # Sky Island
 
-Mod para Minecraft Java Edition 1.19.2 com Forge 43.5.0 e Java 17. A Central da Ilha constrói ilhas cilíndricas de 11 camadas. A superfície de terra tem raio de 15 blocos no nível 1 e de 175 no nível 33. A borda externa de tijolos de pedra acrescenta um bloco ao raio, resultando em diâmetros de 33 a 353 blocos. A interface está disponível em português brasileiro e inglês americano.
+Mod para Minecraft Java Edition 1.19.2 com Forge 43.5.0 e Java 17. A Central da Ilha constrói ilhas cilíndricas de 11 camadas. A superfície de terra tem raio de 15 blocos no nível 1 e de 195 no nível 37. A borda externa de tijolos de pedra acrescenta um bloco ao raio, resultando em diâmetros de 33 a 393 blocos. A interface está disponível em português brasileiro e inglês americano.
 
 ## Instalação
 
-Coloque `Sky-Island-1.0.10.jar` na pasta `mods` de uma instância com Forge 43.5.0. Use o mesmo JAR no cliente e no servidor dedicado. Para atualizar o mod em um mundo em uso, faça uma cópia do mundo primeiro.
+Coloque `Sky-Island-1.0.14.jar` na pasta `mods` de uma instância com Forge 43.5.0. Use o mesmo JAR no cliente e no servidor dedicado. Para atualizar o mod em um mundo em uso, faça uma cópia do mundo primeiro.
 
 ## Central da Ilha
 
@@ -24,12 +24,13 @@ O Overworld de mundos novos usa exclusivamente o bioma **Sky Island**, com o cli
 
 O bioma Sky Island procura locais de geração de monstros a cada 100 ticks (5 segundos a 20 TPS), desde a ilha inicial e nas proximidades do ponto de nascimento. A procura usa chunks já carregados e ativos. A dificuldade Pacífico e a regra `doMobSpawning` desativam a geração.
 
-- Durante o dia (ticks 0 a 11999), somente slimes nascem naturalmente. Eles podem nascer sob o sol, em qualquer altitude, sobre terra ou grama com céu desobstruído e luz artificial zero. A distância padrão é de 8 a 32 blocos. Cada rodada tem 50% de chance, por padrão, de tentar gerar um grupo de 1 a 2 slimes, sujeito ao limite de quatro vivos na vizinhança de 64 blocos. A chance efetiva é o dobro de `naturalSlimes.probability`, com teto de 100%.
+- Durante o dia (ticks 0 a 11999), slimes são os únicos monstros terrestres que nascem naturalmente. Eles podem nascer sob o sol, em qualquer altitude, sobre terra ou grama com céu desobstruído e luz artificial zero. A distância padrão é de 8 a 32 blocos. Cada rodada tem 50% de chance, por padrão, de tentar gerar um grupo de 1 a 2 slimes, sujeito ao limite de quatro vivos na vizinhança de 64 blocos. A chance efetiva é o dobro de `naturalSlimes.probability`, com teto de 100%.
 - À noite (ticks 12000 a 23999), nascem zumbis comuns, esqueletos comuns, aranhas comuns e creepers. A distância é de 12 a 32 blocos. Cada rodada tem 70% de chance de tentar gerar um monstro, com pesos 95/100/100/100, nessa ordem. O limite noturno é de oito monstros na vizinhança de 64 blocos. Aplicam-se as regras Vanilla de iluminação, piso e espaço, inclusive em áreas cobertas.
+- Afogados podem nascer a qualquer hora em água com luz de bloco zero e luz efetiva de até 7. A busca aquática tem 20% de chance por ciclo e jogador, com limite local padrão de 3 e teto de 24 Afogados vivos carregados no Overworld Sky Island. Por padrão, a distância de busca é de 12 a 96 blocos em 3D, com alcance horizontal de até 32 blocos. A profundidade da água, a sombra da ilha e a iluminação subaquática afetam os locais disponíveis.
 
 As mudanças de horário afetam os nascimentos naturais. Geradores, comandos, ovos de invocação, transformações e a divisão de slimes seguem suas próprias regras. Os animais de Planícies, lulas e salmões podem nascer se houver habitat adequado.
 
-Ilhas das versões anteriores conservam seu nível e seu território original ao abrir o mundo. Uma expansão nova parte da área antiga e cresce até as dimensões do próximo nível. A primeira expansão após a atualização pode precisar de mais etapas para alcançar o novo raio. Obras já autorizadas retomam o plano e a reserva gravados. Ilhas que já chegaram ao nível 33 ou acima conservam suas dimensões e recursos e ficam no limite de expansão.
+Ilhas das versões anteriores conservam seu nível e seu território original ao abrir o mundo. Uma expansão nova parte da área antiga e cresce até as dimensões do próximo nível. A primeira expansão após a atualização pode precisar de mais etapas para alcançar o novo raio. Obras já autorizadas retomam o plano e a reserva gravados. Centrais no nível 33 podem voltar a expandir. Ilhas no nível 37 ou acima conservam suas dimensões e recursos e ficam no limite de expansão.
 
 ## Desenvolvimento
 
@@ -57,5 +58,7 @@ As opções por mundo ficam em `serverconfig/skyisland-server.toml`. É possíve
 Para diagnosticar a geração ambiental, defina `ambientSpawns = true` na seção `[diagnostics]` do mesmo arquivo. O log inclui os ciclos de geração, os jogadores elegíveis, as rejeições e as entidades que efetivamente entraram no mundo. A opção vem desativada.
 
 Em `[naturalSlimes]`, ajuste `minimumPlayerDistance` entre 0 e 128 blocos, `probability` entre 0 e 1 e `minGroupSize` e `maxGroupSize` entre 1 e 2. Se o mínimo superar o máximo, o jogo usa o máximo para ambos. A tag de blocos `skyisland:slime_spawnable_on` define as superfícies permitidas.
+
+Em `[naturalDrowned]`, ajuste `probability`, `localLimit`, `minimumPlayerDistance` e `maximumSearchDistance`. Uma probabilidade de 0 ou um alcance máximo que não excede a distância mínima desativa a tentativa aquática.
 
 A proteção usa os hooks do Forge para quebra, explosões e destruição por entidades. Comandos administrativos podem alterar blocos e a proteção de outros mods depende de respeitarem esses hooks. O mod registra a autoria da borda em SavedData e acompanha as alterações de blocos pelo Minecraft em chunks carregados, inclusive para atualizar a prévia da expansão.

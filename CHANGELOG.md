@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.14
+
+- Afogados podem nascer em água escura no bioma Sky Island a qualquer hora, inclusive no oceano abaixo da ilha inicial. A busca aquática tem frequência, alcance e limite próprios.
+- A Central agora chega ao Lv. 37, com 393 × 393 × 11 blocos. Centrais no Lv. 33 podem expandir com seus depósitos e bordas existentes.
+
 ## 1.0.13
 
 - A chance padrão por ciclo de geração natural no Sky Island passou de 25% para 50% durante o dia e de 35% para 70% à noite. Os limites locais passaram de 2 para 4 slimes e de 4 para 8 monstros noturnos.

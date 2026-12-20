@@ -1,6 +1,7 @@
 package io.github.petrickfaria.skyisland;
 
 import java.util.List;
+import java.util.function.Predicate;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
@@ -79,6 +80,7 @@ final class SkyIslandAmbientSpawns {
             spawnNear(world, player, players, day, minimum, maximum, probability, limit, diagnostics);
             if (diagnostics != null) diagnostics.log(world, player, probability);
         }
+        SkyIslandAquaticSpawns.spawnPulse(world, players, diagnose);
     }
 
     private static void spawnNear(ServerLevel world, ServerPlayer player, List<ServerPlayer> players, boolean day,
@@ -119,12 +121,18 @@ final class SkyIslandAmbientSpawns {
 
     private static boolean countsTowardLimit(Mob mob, boolean day) {
         return day ? mob.getType() == EntityType.SLIME
-                : mob.getType() != EntityType.SLIME && mob.getType().getCategory() == MobCategory.MONSTER;
+                : mob.getType() != EntityType.SLIME && mob.getType() != EntityType.DROWNED
+                        && mob.getType().getCategory() == MobCategory.MONSTER;
     }
 
     private static boolean spawn(ServerLevel world, EntityType<?> type, BlockPos pos, boolean day, int limit,
                                  SpawnDiagnostics diagnostics) {
         int available = limit - population(world, pos, day);
+        return insertNaturalMob(world, type, pos, available, mob -> countsTowardLimit(mob, day), diagnostics);
+    }
+
+    static boolean insertNaturalMob(ServerLevel world, EntityType<?> type, BlockPos pos, int available,
+                                    Predicate<Mob> countsTowardLimit, SpawnDiagnostics diagnostics) {
         if (available <= 0) return reject(diagnostics, Rejection.POPULATION);
         if (diagnostics != null) diagnostics.creationAttempts++;
         if (!(type.create(world) instanceof Mob mob)) return reject(diagnostics, Rejection.CREATION);
@@ -143,7 +151,7 @@ final class SkyIslandAmbientSpawns {
         }
         // Finalization can enlarge a slime or add a jockey. Count passengers before adding the group.
         if (!world.noCollision(mob, mob.getBoundingBox())) return reject(diagnostics, Rejection.FINAL_COLLISION);
-        if (mob.getSelfAndPassengers().filter(entity -> entity instanceof Mob passenger && countsTowardLimit(passenger, day))
+        if (mob.getSelfAndPassengers().filter(entity -> entity instanceof Mob passenger && countsTowardLimit.test(passenger))
                 .count() > available) return reject(diagnostics, Rejection.POPULATION);
         if (diagnostics != null) diagnostics.joinAttempts++;
         // The passenger API can report success even if Forge canceled the root

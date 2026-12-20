@@ -19,7 +19,7 @@ mixin {
 }
 
 group = 'io.github.petrickfaria'
-version = '1.0.13'
+version = '1.0.14'
 java.toolchain.languageVersion = JavaLanguageVersion.of(17)
 
 def biomeTests = providers.gradleProperty('skyBiomeTests').isPresent()

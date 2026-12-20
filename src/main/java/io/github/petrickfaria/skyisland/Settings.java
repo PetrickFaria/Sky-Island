@@ -6,8 +6,9 @@ final class Settings {
     static final ForgeConfigSpec SPEC;
     static final ForgeConfigSpec.IntValue BLOCKS, INTERVAL, JOBS, CHUNKS;
     static final ForgeConfigSpec.BooleanValue HOPPERS, EFFECTS, AMBIENT_SPAWN_DIAGNOSTICS;
-    static final ForgeConfigSpec.DoubleValue SLIME_BASE_SPAWN_PROBABILITY;
+    static final ForgeConfigSpec.DoubleValue SLIME_BASE_SPAWN_PROBABILITY, DROWNED_SPAWN_PROBABILITY;
     static final ForgeConfigSpec.IntValue SLIME_MIN_GROUP_SIZE, SLIME_MAX_GROUP_SIZE, SLIME_MIN_DISTANCE;
+    static final ForgeConfigSpec.IntValue DROWNED_LOCAL_LIMIT, DROWNED_MIN_DISTANCE, DROWNED_MAX_DISTANCE;
 
     static {
         ForgeConfigSpec.Builder builder = new ForgeConfigSpec.Builder();
@@ -30,6 +31,15 @@ final class Settings {
         SLIME_MAX_GROUP_SIZE = builder.defineInRange("maxGroupSize", 2, 1, 2);
         SLIME_MIN_DISTANCE = builder.comment("Minimum distance in blocks from the closest player for natural Sky Island slimes.")
                 .defineInRange("minimumPlayerDistance", 8, 0, 128);
+        builder.pop().push("naturalDrowned");
+        DROWNED_SPAWN_PROBABILITY = builder.comment("Chance per environmental spawn cycle, in any daylight phase.")
+                .defineInRange("probability", 0.20, 0.0, 1.0);
+        DROWNED_LOCAL_LIMIT = builder.comment("Maximum nearby drowned. The world-wide ceiling is always 24.")
+                .defineInRange("localLimit", 3, 1, SkyIslandAquaticSpawns.GLOBAL_LIMIT);
+        DROWNED_MIN_DISTANCE = builder.comment("Minimum 3D distance from every eligible player.")
+                .defineInRange("minimumPlayerDistance", 12, 1, 127);
+        DROWNED_MAX_DISTANCE = builder.comment("Maximum 3D distance from the player. Must exceed the minimum distance.")
+                .defineInRange("maximumSearchDistance", 96, 2, 128);
         builder.pop().push("diagnostics");
         AMBIENT_SPAWN_DIAGNOSTICS = builder.comment("Log ambient spawning decisions per pulse and player. Disabled by default.")
                 .define("ambientSpawns", false);

@@ -8,15 +8,13 @@ import java.util.Map;
 
 final class IslandShape {
     static final int HEIGHT = 11;
-    static final int MAX_LEVEL = 33;
-    static final int MAX_RADIUS = 176;
+    static final int MAX_LEVEL = 37;
+    static final int MAX_RADIUS = diameter(MAX_LEVEL) / 2;
     static final int XP_COST = 5;
 
     // Keep the exact coordinate-to-bit mapping used by existing worlds.
-    private static final int PREVIOUS_RADIUS = 175;
-    private static final int PREVIOUS_WIDTH = 2 * PREVIOUS_RADIUS + 1;
-    private static final int OUTER_WIDTH = 2 * MAX_RADIUS + 1;
-    private static final int OUTER_BITS = PREVIOUS_WIDTH * PREVIOUS_WIDTH;
+    private static final int SAVED_GRID_RADIUS = 175;
+    private static final int SAVED_GRID_WIDTH = 2 * SAVED_GRID_RADIUS + 1;
     private static final Map<Plan, List<Cell>> PLANS = new LinkedHashMap<>(8, 0.75f, true);
 
     enum Material { DIRT, BRICKS, OLD_RIM, NEW_RIM }
@@ -25,12 +23,15 @@ final class IslandShape {
 
     record Cell(int x, int y, int z, Material material, int diameter) {
         int rimIndex() {
-            // Append the new perimeter after the existing grid, keeping both saved masks compatible.
-            if (x == -MAX_RADIUS) return OUTER_BITS + z + MAX_RADIUS;
-            if (x == MAX_RADIUS) return OUTER_BITS + OUTER_WIDTH + z + MAX_RADIUS;
-            if (z == -MAX_RADIUS) return OUTER_BITS + 2 * OUTER_WIDTH + x + PREVIOUS_RADIUS;
-            if (z == MAX_RADIUS) return OUTER_BITS + 2 * OUTER_WIDTH + PREVIOUS_WIDTH + x + PREVIOUS_RADIUS;
-            return (x + PREVIOUS_RADIUS) * PREVIOUS_WIDTH + z + PREVIOUS_RADIUS;
+            int radius = Math.max(Math.abs(x), Math.abs(z));
+            if (radius <= SAVED_GRID_RADIUS) return (x + SAVED_GRID_RADIUS) * SAVED_GRID_WIDTH + z + SAVED_GRID_RADIUS;
+            // Append each square perimeter in the order already used at radius 176.
+            int width = 2 * radius + 1;
+            int previousWidth = width - 2;
+            int offset = previousWidth * previousWidth;
+            if (x == -radius) return offset + z + radius;
+            if (x == radius) return offset + width + z + radius;
+            return offset + 2 * width + (z == radius ? previousWidth : 0) + x + radius - 1;
         }
     }
 

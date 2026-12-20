@@ -48,6 +48,12 @@ public final class SkyIslandSpawning {
                 customNaturalSpawn(world, reason, pos), Operation.OR);
         event.register(EntityType.SLIME, (type, world, reason, pos, random) ->
                 !customNaturalSpawn(world, reason, pos) || slimeHabitat(world.getLevel(), pos), Operation.AND);
+        // The preset is neither an ocean nor a river to Vanilla's drowned predicate.
+        event.register(EntityType.DROWNED, (type, world, reason, pos, random) ->
+                customNaturalSpawn(world, reason, pos), Operation.OR);
+        event.register(EntityType.DROWNED, (type, world, reason, pos, random) ->
+                !customNaturalSpawn(world, reason, pos) || SkyIslandAquaticSpawns.darkWater(world.getLevel(), pos),
+                Operation.AND);
         event.register(EntityType.SQUID, (type, world, reason, pos, random) ->
                 customNaturalSpawn(world, reason, pos) && surfaceWater(world, pos), Operation.OR);
         event.register(EntityType.SALMON, (type, world, reason, pos, random) ->
@@ -129,10 +135,14 @@ public final class SkyIslandSpawning {
         if (!(event.getLevel() instanceof ServerLevelAccessor access) || !isSkyBiome(access.getLevel(), pos)) return;
         ServerLevel world = access.getLevel();
         boolean allowed = reason == MobSpawnType.NATURAL && world.getDifficulty() != Difficulty.PEACEFUL
-                && (isSlimeDay(world) ? mob.getType() == EntityType.SLIME && slimeHabitat(world, pos)
-                                     : isNightMonster(mob.getType()));
+                && naturalHabitat(world, pos, mob.getType());
         if (!allowed) {
             event.setResult(Event.Result.DENY);
         }
+    }
+
+    private static boolean naturalHabitat(ServerLevel world, BlockPos pos, EntityType<?> type) {
+        if (type == EntityType.DROWNED) return SkyIslandAquaticSpawns.darkWater(world, pos);
+        return isSlimeDay(world) ? type == EntityType.SLIME && slimeHabitat(world, pos) : isNightMonster(type);
     }
 }

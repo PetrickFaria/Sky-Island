@@ -308,6 +308,171 @@ public final class BiomeGameTests {
 
     private record Birth(Mob mob, Vec3 position, boolean day) {}
 
+    @GameTest(template = AREA, batch = "aquatic_ticks", timeoutTicks = 7000)
+    public static void drownedSpawnFromServerTicksBelowBothIslands(GameTestHelper test) {
+        var world = test.getLevel();
+        var starter = IslandEvents.STARTER_CORE;
+        var larger = new BlockPos(960, starter.getY(), 960);
+        var footprint = IslandShape.footprint(5);
+        var forced = forceStarterChunks(world);
+        for (int x = -3; x <= 3; x++) {
+            for (int z = -3; z <= 3; z++) {
+                var chunk = new ChunkPos((larger.getX() >> 4) + x, (larger.getZ() >> 4) + z);
+                if (world.setChunkForced(chunk.x, chunk.z, true)) forced.add(chunk);
+            }
+        }
+        var player = fakePlayer(world);
+        var daylight = world.getGameRules().getRule(GameRules.RULE_DAYLIGHT);
+        boolean wasRunning = daylight.get();
+        long time = world.getDayTime();
+        Difficulty difficulty = world.getDifficulty();
+        var births = new ArrayList<Birth>();
+        Consumer<EntityJoinLevelEvent> observer = event -> {
+            if (event.getLevel() == world && event.getEntity() instanceof Mob mob && mob.getType() == EntityType.DROWNED
+                    && mob.getSpawnType() == MobSpawnType.NATURAL) {
+                births.add(new Birth(mob, mob.position(), SkyIslandSpawning.isSlimeDay(world)));
+            }
+        };
+        boolean[] restored = {false};
+        Runnable restore = () -> {
+            if (restored[0]) return;
+            restored[0] = true;
+            MinecraftForge.EVENT_BUS.unregister(observer);
+            world.players().remove(player);
+            births.forEach(birth -> birth.mob().discard());
+            daylight.set(wasRunning, world.getServer());
+            world.setDayTime(time);
+            world.getServer().setDifficulty(difficulty, true);
+            for (var chunk : forced) world.setChunkForced(chunk.x, chunk.z, false);
+        };
+        test.runAfterDelay(6900, restore);
+        var sequence = test.startSequence().thenWaitUntil(() -> {
+            for (var chunk : forced) check(test, world.areEntitiesLoaded(chunk.toLong()), "aquatic chunks loading");
+        }).thenExecute(() -> {
+            for (int x = footprint.min(); x <= footprint.max(); x++) {
+                for (int z = footprint.min(); z <= footprint.max(); z++) {
+                    if (footprint.fits(x, z)) world.setBlockAndUpdate(larger.offset(x, 0, z), Blocks.DIRT.defaultBlockState());
+                }
+            }
+            var island = IslandData.get(world.getServer()).ensure(world, larger);
+            world.setBlockAndUpdate(larger, SkyIsland.CORE.get().defaultBlockState());
+            island.level = 5;
+            island.linked = true;
+            daylight.set(false, world.getServer());
+            world.getServer().setDifficulty(Difficulty.HARD, true);
+            world.players().add(player);
+            MinecraftForge.EVENT_BUS.addListener(observer);
+        });
+        for (int stage = 0; stage < 3; stage++) {
+            BlockPos center = stage == 2 ? larger : starter;
+            int level = stage == 2 ? 5 : 1;
+            int phase = stage == 1 ? NIGHT : DAY;
+            var disk = IslandShape.footprint(level);
+            sequence.thenExecute(() -> {
+                Vec3 feet = Vec3.atBottomCenterOf(center.above());
+                player.setPos(feet);
+                world.setDayTime(phase);
+                births.forEach(birth -> birth.mob().discard());
+                births.clear();
+            }).thenWaitUntil(() -> check(test, births.stream().anyMatch(birth -> {
+                var pos = new BlockPos(birth.position());
+                return world.getEntity(birth.mob().getUUID()) == birth.mob() && birth.day() == (phase == DAY)
+                        && disk.fits(pos.getX() - center.getX(), pos.getZ() - center.getZ())
+                        && pos.getY() < center.getY() - 32 && SkyIslandAquaticSpawns.darkWater(world, pos)
+                        && birth.position().distanceTo(player.position()) <= 96
+                        && birth.position().distanceTo(player.position()) >= 12;
+            }), "no natural drowned underneath level " + level + " at time " + phase))
+                    .thenExecute(() -> LOGGER.info("Server ticks produced natural drowned below level {} at time {} (player Y={})",
+                            level, phase, player.getY()));
+        }
+        sequence.thenExecute(() -> {
+            restore.run();
+            var testingIsland = IslandData.get(world.getServer()).find(world, larger);
+            testingIsland.level = 0;
+        }).thenSucceed();
+    }
+
+    @GameTest(template = AREA, batch = "aquatic_limits", timeoutTicks = 1000)
+    public static void drownedRespectDarknessAndIndependentLimits(GameTestHelper test) {
+        var world = test.getLevel();
+        var core = IslandEvents.STARTER_CORE;
+        var forced = forceStarterChunks(world);
+        var player = fakePlayer(world);
+        player.setPos(0.5, 100, 0.5);
+        var lit = core.atY(27).east(5);
+        var dark = core.atY(27).west(10);
+        var lamp = lit.east();
+        var remote = new BlockPos(384, 29, 384);
+        var remoteChunk = new ChunkPos(remote);
+        if (world.setChunkForced(remoteChunk.x, remoteChunk.z, true)) forced.add(remoteChunk);
+        var water = new AABB(core).inflate(40, 96, 40);
+        var land = new AABB(core).inflate(40);
+        var rule = world.getGameRules().getRule(GameRules.RULE_DOMOBSPAWNING);
+        boolean wasSpawning = rule.get();
+        long originalTime = world.getDayTime();
+        Difficulty originalDifficulty = world.getDifficulty();
+        world.setBlockAndUpdate(lamp, Blocks.SEA_LANTERN.defaultBlockState());
+        test.startSequence().thenWaitUntil(() -> {
+            check(test, world.isPositionEntityTicking(core) && world.isPositionEntityTicking(remote)
+                    && world.getBrightness(LightLayer.BLOCK, lit) > 0, "ocean fixture is still loading");
+        }).thenExecute(() -> {
+            var caps = new ArrayList<Mob>();
+            world.players().add(player);
+            try {
+                world.getServer().setDifficulty(Difficulty.HARD, true);
+                for (int phase : List.of(0, DAY, 12000, NIGHT)) {
+                    world.setDayTime(phase);
+                    world.updateSkyBrightness();
+                    check(test, placement(EntityType.DROWNED, world, dark)
+                                    && spawnDecision(EntityType.DROWNED, world, dark, MobSpawnType.NATURAL) == 0
+                                    && !placement(EntityType.DROWNED, world, lit)
+                                    && spawnDecision(EntityType.DROWNED, world, lit, MobSpawnType.NATURAL) == -1,
+                            "drowned ignored aquatic light rules at time " + phase);
+                }
+                // The remote entities are fixtures to fill the cap, not evidence of natural spawning.
+                for (int i = 0; i < SkyIslandAquaticSpawns.GLOBAL_LIMIT; i++) {
+                    var mob = EntityType.DROWNED.create(world);
+                    mob.setPos(remote.getX() + 0.5 + i % 4, remote.getY(), remote.getZ() + 0.5 + i / 4);
+                    check(test, world.addFreshEntity(mob), "could not create a global-cap fixture");
+                    caps.add(mob);
+                }
+                for (int pass = 0; pass < 192; pass++) SkyIslandAmbientSpawns.spawnPulse(world);
+                var nightPopulation = world.getEntitiesOfClass(Mob.class, land,
+                        mob -> mob.isAlive() && SkyIslandSpawning.isNightMonster(mob.getType()));
+                check(test, world.getEntities(EntityType.DROWNED, water, Entity::isAlive).isEmpty()
+                                && nightPopulation.size() == SkyIslandAmbientSpawns.NIGHT_LIMIT,
+                        "the global aquatic cap blocked terrestrial spawns or allowed a drowned");
+                caps.forEach(Entity::discard);
+                for (int pass = 0; pass < 192; pass++) SkyIslandAmbientSpawns.spawnPulse(world);
+                var population = world.getEntities(EntityType.DROWNED, water, Entity::isAlive);
+                check(test, population.size() == Settings.DROWNED_LOCAL_LIMIT.get()
+                                && population.stream().allMatch(mob -> mob.getSpawnType() == MobSpawnType.NATURAL),
+                        "terrestrial population blocked drowned or the local drowned cap was exceeded");
+                LOGGER.info("Aquatic caps verified: {} local, {} global, {} land monsters",
+                        population.size(), SkyIslandAquaticSpawns.GLOBAL_LIMIT, nightPopulation.size());
+                population.forEach(Entity::discard);
+                world.getServer().setDifficulty(Difficulty.PEACEFUL, true);
+                for (int pass = 0; pass < 100; pass++) SkyIslandAmbientSpawns.spawnPulse(world);
+                check(test, world.getEntities(EntityType.DROWNED, water, Entity::isAlive).isEmpty(), "drowned in Peaceful");
+                world.getServer().setDifficulty(Difficulty.NORMAL, true);
+                rule.set(false, world.getServer());
+                for (int pass = 0; pass < 100; pass++) SkyIslandAmbientSpawns.spawnPulse(world);
+                check(test, world.getEntities(EntityType.DROWNED, water, Entity::isAlive).isEmpty(), "drowned with spawning disabled");
+            } finally {
+                caps.forEach(Entity::discard);
+                world.getEntities(EntityType.DROWNED, water, Entity::isAlive).forEach(Entity::discard);
+                world.getEntitiesOfClass(Mob.class, land, mob -> SkyIslandSpawning.isNightMonster(mob.getType()))
+                        .forEach(Entity::discard);
+                world.players().remove(player);
+                rule.set(wasSpawning, world.getServer());
+                world.getServer().setDifficulty(originalDifficulty, true);
+                world.setDayTime(originalTime);
+                world.setBlockAndUpdate(lamp, Blocks.WATER.defaultBlockState());
+                forced.forEach(chunk -> world.setChunkForced(chunk.x, chunk.z, false));
+            }
+        }).thenSucceed();
+    }
+
     @GameTest(template = AREA, batch = "environmental_ticks", timeoutTicks = 2600)
     public static void levelOneSpawnsFromServerTicksAcrossDuskAndDawn(GameTestHelper test) {
         ServerLevel world = test.getLevel();
@@ -531,6 +696,7 @@ public final class BiomeGameTests {
             world.setDayTime(NIGHT);
             runSpawner(test, base.east(12), EntityType.SLIME);
             runSpawner(test, base.east(18), EntityType.ENDERMAN);
+            runSpawner(test, base.east(40), EntityType.DROWNED);
 
             world.setDayTime(NIGHT);
             BlockPos eggTarget = base.east(26);
@@ -580,6 +746,11 @@ public final class BiomeGameTests {
         world.setBlockAndUpdate(pos, Blocks.SPAWNER.defaultBlockState());
         world.setBlockAndUpdate(target.below(), Blocks.STONE_BRICKS.defaultBlockState());
         world.setBlockAndUpdate(target.above(4), Blocks.STONE_BRICKS.defaultBlockState());
+        if (type == EntityType.DROWNED) {
+            world.setBlockAndUpdate(target.below(), Blocks.WATER.defaultBlockState());
+            world.setBlockAndUpdate(target, Blocks.WATER.defaultBlockState());
+            world.setBlockAndUpdate(target.above(), Blocks.WATER.defaultBlockState());
+        }
 
         CompoundTag range = new CompoundTag();
         range.putInt("min_inclusive", 0);
