@@ -327,6 +327,12 @@ public final class BiomeGameTests {
         long time = world.getDayTime();
         Difficulty difficulty = world.getDifficulty();
         var births = new ArrayList<Birth>();
+        Runnable clearNearbyMonsters = () -> {
+            for (var center : List.of(starter, larger)) {
+                AABB volume = new AABB(center).inflate(40, 96, 40);
+                naturalMonsters(world, volume).forEach(Entity::discard);
+            }
+        };
         Consumer<EntityJoinLevelEvent> observer = event -> {
             if (event.getLevel() == world && event.getEntity() instanceof Mob mob && mob.getType() == EntityType.DROWNED
                     && mob.getSpawnType() == MobSpawnType.NATURAL) {
@@ -339,7 +345,7 @@ public final class BiomeGameTests {
             restored[0] = true;
             MinecraftForge.EVENT_BUS.unregister(observer);
             world.players().remove(player);
-            births.forEach(birth -> birth.mob().discard());
+            clearNearbyMonsters.run();
             daylight.set(wasRunning, world.getServer());
             world.setDayTime(time);
             world.getServer().setDifficulty(difficulty, true);
@@ -370,14 +376,19 @@ public final class BiomeGameTests {
             var disk = IslandShape.footprint(level);
             sequence.thenExecute(() -> {
                 Vec3 feet = Vec3.atBottomCenterOf(center.above());
+                clearNearbyMonsters.run();
                 player.setPos(feet);
                 world.setDayTime(phase);
-                births.forEach(birth -> birth.mob().discard());
                 births.clear();
             }).thenWaitUntil(() -> check(test, births.stream().anyMatch(birth -> {
                 var pos = new BlockPos(birth.position());
+                if (!disk.fits(pos.getX() - center.getX(), pos.getZ() - center.getZ())
+                        && world.getEntity(birth.mob().getUUID()) == birth.mob()) {
+                    // Sample the region under this island even if other dark water is available.
+                    birth.mob().discard();
+                    return false;
+                }
                 return world.getEntity(birth.mob().getUUID()) == birth.mob() && birth.day() == (phase == DAY)
-                        && disk.fits(pos.getX() - center.getX(), pos.getZ() - center.getZ())
                         && pos.getY() < center.getY() - 32 && SkyIslandAquaticSpawns.darkWater(world, pos)
                         && birth.position().distanceTo(player.position()) <= 96
                         && birth.position().distanceTo(player.position()) >= 12;
@@ -419,6 +430,9 @@ public final class BiomeGameTests {
             var caps = new ArrayList<Mob>();
             world.players().add(player);
             try {
+                world.getEntities(EntityType.DROWNED, Entity::isAlive).forEach(Entity::discard);
+                world.getEntitiesOfClass(Mob.class, land, mob -> SkyIslandSpawning.isNightMonster(mob.getType()))
+                        .forEach(Entity::discard);
                 world.getServer().setDifficulty(Difficulty.HARD, true);
                 for (int phase : List.of(0, DAY, 12000, NIGHT)) {
                     world.setDayTime(phase);
