@@ -158,7 +158,7 @@ public final class BiomeGameTests {
         test.succeed();
     }
 
-    @GameTest(template = AREA, timeoutTicks = 160)
+    @GameTest(template = AREA, timeoutTicks = 600)
     public static void openDaytimeHabitat(GameTestHelper test) {
         ServerLevel world = test.getLevel();
         BlockPos start = test.absolutePos(new BlockPos(10, 8, 20)).atY(100);
@@ -168,6 +168,14 @@ public final class BiomeGameTests {
         var roof = start.east(20);
         var lit = start.east(30);
         var obstructed = start.east(40);
+        var forced = new LinkedHashSet<ChunkPos>();
+        for (int x = (start.getX() >> 4) - 1; x <= (obstructed.getX() >> 4) + 1; x++) {
+            for (int z = (start.getZ() >> 4) - 1; z <= (start.getZ() >> 4) + 1; z++) {
+                if (world.setChunkForced(x, z, true)) forced.add(new ChunkPos(x, z));
+            }
+        }
+        Runnable restoreChunks = () -> forced.forEach(chunk -> world.setChunkForced(chunk.x, chunk.z, false));
+        test.runAfterDelay(590, restoreChunks);
         world.setBlockAndUpdate(start.below(), Blocks.GRASS_BLOCK.defaultBlockState());
         world.setBlockAndUpdate(dirt.below(), Blocks.DIRT.defaultBlockState());
         world.setBlockAndUpdate(farmland.below(), Blocks.FARMLAND.defaultBlockState());
@@ -205,6 +213,7 @@ public final class BiomeGameTests {
             } finally {
                 world.setDayTime(originalTime);
             }
+            restoreChunks.run();
         });
     }
 
