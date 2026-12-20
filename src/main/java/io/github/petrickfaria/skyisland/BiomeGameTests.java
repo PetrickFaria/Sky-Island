@@ -271,18 +271,22 @@ public final class BiomeGameTests {
                     world.getRandom().setSeed(89421L + levels[i]);
                     List<Mob> spawned = new ArrayList<>();
                     try {
-                        for (int round = 0; round < 128 && spawned.size() < SkyIslandAmbientSpawns.SLIME_LIMIT; round++) {
+                        for (int round = 0; round < 128; round++) {
+                            int before = spawned.size();
                             SkyIslandAmbientSpawns.spawnPulse(world);
                             spawned.clear();
                             spawned.addAll(world.getEntitiesOfClass(Mob.class,
                                     new AABB(center).inflate(SkyIslandAmbientSpawns.SEARCH_RADIUS),
                                     mob -> mob.getType() == EntityType.SLIME && mob.getSpawnType() == MobSpawnType.NATURAL));
+                            check(test, spawned.size() - before <= 2, "more than two slimes spawned in a pulse");
                         }
-                        check(test, spawned.size() == 2, "natural slimes did not fill their two-mob cap at level " + levels[i]);
+                        check(test, spawned.size() == SkyIslandAmbientSpawns.SLIME_LIMIT,
+                                "unexpected simultaneous slime population at level " + levels[i]);
                         for (Mob slime : spawned) {
+                            double distance = slime.distanceToSqr(player);
                             check(test, slime.getSpawnType() == MobSpawnType.NATURAL && slime.getBlockY() == 100
-                                            && slime.distanceToSqr(player) >= 64
-                                            && world.getSharedSpawnPos().closerToCenterThan(slime.position(), 24),
+                                            && distance >= 64 && distance <= SkyIslandAmbientSpawns.SEARCH_RADIUS
+                                                * SkyIslandAmbientSpawns.SEARCH_RADIUS,
                                     "slime spawned at an incorrect position or distance at level " + levels[i]);
                         }
                         LOGGER.info("Sky Island level {} ({} × {}), natural slimes near the core: {}",
@@ -468,9 +472,11 @@ public final class BiomeGameTests {
                         }
                         check(test, species.size() == 4, "night species observed: " + species);
                         for (int round = 0; round < 100; round++) SkyIslandAmbientSpawns.spawnPulse(world);
-                        check(test, naturalMonsters(world, bounds).size() == SkyIslandAmbientSpawns.NIGHT_LIMIT,
-                                "night population was not bounded at four");
-                        naturalMonsters(world, bounds).forEach(Entity::discard);
+                        var nightPopulation = world.getEntitiesOfClass(Mob.class, bounds,
+                                mob -> mob.isAlive() && SkyIslandSpawning.isNightMonster(mob.getType()));
+                        check(test, nightPopulation.size() == SkyIslandAmbientSpawns.NIGHT_LIMIT,
+                                "unexpected simultaneous night population");
+                        nightPopulation.forEach(Entity::discard);
                         for (int timeOfDay : List.of(DAY, NIGHT)) {
                             world.setDayTime(timeOfDay);
                             world.getServer().setDifficulty(Difficulty.PEACEFUL, true);

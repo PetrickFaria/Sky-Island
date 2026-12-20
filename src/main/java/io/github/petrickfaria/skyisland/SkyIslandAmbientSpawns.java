@@ -34,12 +34,12 @@ final class SkyIslandAmbientSpawns {
     static final int INTERVAL = 100;
     static final int NIGHT_DISTANCE = 12;
     static final int SEARCH_RADIUS = 32;
-    static final int SLIME_LIMIT = 2;
-    static final int NIGHT_LIMIT = 4;
+    static final int SLIME_LIMIT = 4;
+    static final int NIGHT_LIMIT = 8;
     private static final int POPULATION_RADIUS = 64;
     private static final int COLUMNS_PER_PULSE = 64;
     private static final int GROUP_RADIUS = 4;
-    private static final double NIGHT_PROBABILITY = 0.35;
+    private static final double NIGHT_PROBABILITY = 0.70;
     private static final WeightedRandomList<SpawnerData> NIGHT_MONSTERS = WeightedRandomList.create(
             new SpawnerData(EntityType.ZOMBIE, 95, 1, 1), new SpawnerData(EntityType.SKELETON, 100, 1, 1),
             new SpawnerData(EntityType.SPIDER, 100, 1, 1), new SpawnerData(EntityType.CREEPER, 100, 1, 1));
@@ -72,7 +72,7 @@ final class SkyIslandAmbientSpawns {
         boolean day = SkyIslandSpawning.isSlimeDay(world);
         int minimum = day ? Math.max(1, Settings.SLIME_MIN_DISTANCE.get()) : NIGHT_DISTANCE;
         int maximum = Math.min(128, Math.max(SEARCH_RADIUS, minimum + 16));
-        double probability = day ? Settings.SLIME_SPAWN_PROBABILITY.get() : NIGHT_PROBABILITY;
+        double probability = day ? Math.min(1.0, 2.0 * Settings.SLIME_BASE_SPAWN_PROBABILITY.get()) : NIGHT_PROBABILITY;
         int limit = day ? SLIME_LIMIT : NIGHT_LIMIT;
         for (ServerPlayer player : players) {
             var diagnostics = diagnose ? new SpawnDiagnostics() : null;

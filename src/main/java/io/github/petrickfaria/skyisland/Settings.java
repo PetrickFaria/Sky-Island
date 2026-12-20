@@ -6,7 +6,7 @@ final class Settings {
     static final ForgeConfigSpec SPEC;
     static final ForgeConfigSpec.IntValue BLOCKS, INTERVAL, JOBS, CHUNKS;
     static final ForgeConfigSpec.BooleanValue HOPPERS, EFFECTS, AMBIENT_SPAWN_DIAGNOSTICS;
-    static final ForgeConfigSpec.DoubleValue SLIME_SPAWN_PROBABILITY;
+    static final ForgeConfigSpec.DoubleValue SLIME_BASE_SPAWN_PROBABILITY;
     static final ForgeConfigSpec.IntValue SLIME_MIN_GROUP_SIZE, SLIME_MAX_GROUP_SIZE, SLIME_MIN_DISTANCE;
 
     static {
@@ -22,7 +22,8 @@ final class Settings {
                 .defineInRange("chunkRequestsPerTick", 2, 1, 8);
         EFFECTS = builder.define("visualEffects", true);
         builder.pop().push("naturalSlimes");
-        SLIME_SPAWN_PROBABILITY = builder.comment("Chance for a slime group per environmental spawn pulse in the Sky Island biome.")
+        SLIME_BASE_SPAWN_PROBABILITY = builder.comment(
+                "Base chance for a slime group per environmental spawn pulse. The effective chance is twice this value, capped at 100%.")
                 .defineInRange("probability", 0.25, 0.0, 1.0);
         SLIME_MIN_GROUP_SIZE = builder.comment("Minimum group size. Capped at maxGroupSize.")
                 .defineInRange("minGroupSize", 1, 1, 2);

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.13
+
+- A chance padrão por ciclo de geração natural no Sky Island passou de 25% para 50% durante o dia e de 35% para 70% à noite. Os limites locais passaram de 2 para 4 slimes e de 4 para 8 monstros noturnos.
+- O valor de `naturalSlimes.probability` nos mundos existentes continua servindo de base. A chance diurna efetiva é o dobro desse valor, com teto de 100%.
+
 ## 1.0.12
 
 - Compatibilidade com Superflat World No Slimes 3.2. O bloqueio de slimes desse mod deixa de atingir o bioma Sky Island e continua valendo em mundos superplanos comuns. Outros eventos Forge continuam sendo respeitados.
