@@ -36,6 +36,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.gamerules.GameRules;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.NaturalSpawner;
@@ -489,10 +490,20 @@ public final class BiomeGameTests {
 
     @GameTest(structure = AREA, maxTicks = 2600, environment = "level_one_spawns_from_server_ticks_across_dusk_and_dawn", padding = 16, skyAccess = true)
     public static void levelOneSpawnsFromServerTicksAcrossDuskAndDawn(GameTestHelper test) {
+        levelOneSpawnsFromServerTicks(test, GameType.SURVIVAL);
+    }
+
+    @GameTest(structure = AREA, maxTicks = 2600, environment = "level_one_creative_spawns",
+            padding = 16, skyAccess = true)
+    public static void levelOneCreativeSpawnsFromServerTicks(GameTestHelper test) {
+        levelOneSpawnsFromServerTicks(test, GameType.CREATIVE);
+    }
+
+    private static void levelOneSpawnsFromServerTicks(GameTestHelper test, GameType mode) {
         ServerLevel world = test.getLevel();
         BlockPos core = IslandEvents.STARTER_CORE;
         var forced = forceStarterChunks(world);
-        var player = fakePlayer(test);
+        var player = (ServerPlayer) test.makeMockServerPlayer(mode);
         Vec3 feet = Vec3.atBottomCenterOf(core.above());
         player.setPos(feet.x, feet.y, feet.z);
         var births = new ArrayList<Birth>();
@@ -759,7 +770,7 @@ public final class BiomeGameTests {
     }
 
     private static ServerPlayer fakePlayer(GameTestHelper test) {
-        return (ServerPlayer) test.makeMockServerPlayer(net.minecraft.world.level.GameType.SURVIVAL);
+        return (ServerPlayer) test.makeMockServerPlayer(GameType.SURVIVAL);
     }
 
     private static void setTime(ServerLevel world, long ticks) {

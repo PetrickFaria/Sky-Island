@@ -29,7 +29,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.level.Explosion;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.HopperBlockEntity;
 import net.minecraft.world.level.material.PushReaction;
@@ -777,9 +777,9 @@ public final class IslandGameTests {
             world.setBlock(machinePos, machineState, 2);
             var machine = (DispenserBlockEntity) world.getBlockEntity(machinePos);
             machine.setItem(2, new ItemStack(Items.IRON_INGOT, 23));
-            machine.setComponents(net.minecraft.core.component.DataComponentMap.builder()
+            machine.applyComponents(net.minecraft.core.component.DataComponentMap.builder()
                     .set(net.minecraft.core.component.DataComponents.CUSTOM_NAME,
-                            net.minecraft.network.chat.Component.literal("Workshop")).build());
+                            net.minecraft.network.chat.Component.literal("Workshop")).build(), net.minecraft.core.component.DataComponentPatch.EMPTY);
             world.addFreshEntity(stand);
             world.addFreshEntity(nearby);
             check(test, otherMenu.clickMenuButton(second, IslandMenu.EXPAND), "multiplayer confirmation did not open");
@@ -1048,7 +1048,17 @@ public final class IslandGameTests {
     }
 
     private static Player player(GameTestHelper test, BlockPos pos) {
-        Player player = test.makeMockPlayer(net.minecraft.world.level.GameType.SURVIVAL);
+        Player player = new Player(test.getLevel(), new GameProfile(UUID.randomUUID(), "IslandTest")) {
+            @Override
+            public GameType gameMode() {
+                return getAbilities().instabuild ? GameType.CREATIVE : GameType.SURVIVAL;
+            }
+
+            @Override
+            public boolean isClientAuthoritative() {
+                return false;
+            }
+        };
         player.setPos(pos.getX() + 0.5, pos.getY() + 1, pos.getZ() + 0.5);
         return player;
     }
