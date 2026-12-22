@@ -8,6 +8,8 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.LockSupport;
 import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -188,8 +190,8 @@ public final class BiomeGameTests {
             world.setBlockAndUpdate(obstructed.below(), Blocks.GRASS_BLOCK.defaultBlockState());
             world.setBlockAndUpdate(obstructed.east(), Blocks.STONE.defaultBlockState());
         }).thenWaitUntil(() -> {
-            check(test, world.getBrightness(LightLayer.BLOCK, lit) > 0, "fixture lamp is not lit");
-            check(test, world.getBrightness(LightLayer.SKY, start) == 15, "daytime fixture lacks full skylight");
+            checkFixtureReady(test, world.getBrightness(LightLayer.BLOCK, lit) > 0, "fixture lamp is not lit");
+            checkFixtureReady(test, world.getBrightness(LightLayer.SKY, start) == 15, "daytime fixture lacks full skylight");
         }).thenExecute(() -> {
             long originalTime = world.getOverworldClockTime();
             try {
@@ -263,7 +265,7 @@ public final class BiomeGameTests {
         }
         test.startSequence().thenWaitUntil(() -> {
             for (Set<ChunkPos> chunks : platforms) {
-                for (var chunk : chunks) check(test, world.areEntitiesLoaded(chunk.pack()), "island chunks loading");
+                for (var chunk : chunks) checkFixtureReady(test, world.areEntitiesLoaded(chunk.pack()), "island chunks loading");
             }
         }).thenExecute(() -> {
             var player = fakePlayer(test);
@@ -364,7 +366,7 @@ public final class BiomeGameTests {
         };
         test.runAfterDelay(6900, restore);
         var sequence = test.startSequence().thenWaitUntil(() -> {
-            for (var chunk : forced) check(test, world.areEntitiesLoaded(chunk.pack()), "aquatic chunks loading");
+            for (var chunk : forced) checkFixtureReady(test, world.areEntitiesLoaded(chunk.pack()), "aquatic chunks loading");
         }).thenExecute(() -> {
             for (int x = footprint.min(); x <= footprint.max(); x++) {
                 for (int z = footprint.min(); z <= footprint.max(); z++) {
@@ -435,8 +437,9 @@ public final class BiomeGameTests {
         Difficulty originalDifficulty = world.getDifficulty();
         world.setBlockAndUpdate(lamp, Blocks.SEA_LANTERN.defaultBlockState());
         test.startSequence().thenWaitUntil(() -> {
-            check(test, world.isPositionEntityTicking(core) && world.isPositionEntityTicking(remote)
-                    && world.getBrightness(LightLayer.BLOCK, lit) > 0, "ocean fixture is still loading");
+            checkFixtureReady(test, world.isPositionEntityTicking(core) && world.isPositionEntityTicking(remote)
+                    && world.getBrightness(LightLayer.BLOCK, lit) > 0, "ocean fixture is still loading: core "
+                    + chunkStatus(world, core) + "; remote " + chunkStatus(world, remote));
         }).thenExecute(() -> {
             var caps = new ArrayList<Mob>();
             world.players().add(player);
@@ -545,7 +548,7 @@ public final class BiomeGameTests {
             forced.forEach(chunk -> world.setChunkForced(chunk.x(), chunk.z(), false));
         };
         test.runAfterDelay(2500, restore);
-        test.startSequence().thenWaitUntil(() -> check(test, world.isPositionEntityTicking(core), "starter is still loading: "
+        test.startSequence().thenWaitUntil(() -> checkFixtureReady(test, world.isPositionEntityTicking(core), "starter is still loading: "
                         + chunkStatus(world, core)))
                 .thenExecute(() -> {
                     world.getServer().setDifficulty(Difficulty.EASY, true);
@@ -618,7 +621,7 @@ public final class BiomeGameTests {
                 }
             }
         }).thenWaitUntil(() -> {
-            check(test, world.isPositionEntityTicking(room) && world.getBrightness(LightLayer.SKY, room) == 0,
+            checkFixtureReady(test, world.isPositionEntityTicking(room) && world.getBrightness(LightLayer.SKY, room) == 0,
                     "the dark room is still loading: " + chunkStatus(world, room));
         }).thenExecute(() -> {
             world.players().add(player);
@@ -635,7 +638,7 @@ public final class BiomeGameTests {
             for (int x = -4; x <= 4; x++) {
                 for (int z = -5; z <= 5; z++) world.setBlockAndUpdate(room.offset(x, -1, z), Blocks.GLOWSTONE.defaultBlockState());
             }
-        }).thenWaitUntil(() -> check(test, world.getBrightness(LightLayer.BLOCK, room) >= 14, "room light not ready"))
+        }).thenWaitUntil(() -> checkFixtureReady(test, world.getBrightness(LightLayer.BLOCK, room) >= 14, "room light not ready"))
                 .thenExecute(() -> {
                     try {
                         for (int i = 0; i < 96; i++) SkyIslandAmbientSpawns.spawnPulse(world);
@@ -659,7 +662,7 @@ public final class BiomeGameTests {
         var rule = GameRules.SPAWN_MOBS;
         boolean mobSpawning = world.getGameRules().get(rule);
         test.runAfterDelay(2150, () -> forced.forEach(chunk -> world.setChunkForced(chunk.x(), chunk.z(), false)));
-        test.startSequence().thenWaitUntil(() -> check(test, world.isPositionEntityTicking(core), "starter is still loading"))
+        test.startSequence().thenWaitUntil(() -> checkFixtureReady(test, world.isPositionEntityTicking(core), "starter is still loading"))
                 .thenExecute(() -> {
                     var species = new HashSet<EntityType<?>>();
                     world.players().add(player);
@@ -825,8 +828,14 @@ public final class BiomeGameTests {
     private static void requireActiveChunks(GameTestHelper test, Set<ChunkPos> chunks) {
         var world = test.getLevel();
         for (var chunk : chunks) {
-            check(test, world.areEntitiesActuallyLoadedAndTicking(chunk), "fixture chunk is still loading: " + chunk);
+            checkFixtureReady(test, world.areEntitiesActuallyLoadedAndTicking(chunk), "fixture chunk is still loading: " + chunk);
         }
+    }
+
+    private static void checkFixtureReady(GameTestHelper test, boolean ready, String message) {
+        // The standalone GameTest runner sprints. Give asynchronous chunk IO and lighting time before its tick deadline.
+        if (!ready) LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(5));
+        check(test, ready, message);
     }
 
     private static void setTime(ServerLevel world, long ticks) {
@@ -895,7 +904,7 @@ public final class BiomeGameTests {
         world.setChunkForced(chunk.x(), chunk.z(), true);
         grassPlatform(world, chunk, pos.getY() - 1);
         test.startSequence().thenWaitUntil(() -> {
-            check(test, world.areEntitiesActuallyLoadedAndTicking(chunk), "comparison chunk is still loading: "
+            checkFixtureReady(test, world.areEntitiesActuallyLoadedAndTicking(chunk), "comparison chunk is still loading: "
                     + chunkStatus(world, pos));
         }).thenExecute(() -> {
             var player = fakePlayer(test);
