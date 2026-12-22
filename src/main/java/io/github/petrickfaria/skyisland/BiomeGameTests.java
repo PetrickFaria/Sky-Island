@@ -584,7 +584,8 @@ public final class BiomeGameTests {
     @GameTest(structure = AREA, maxTicks = 2600, environment = "dark_artificial_floor_can_spawn_night_monsters_until_lit", padding = 16, skyAccess = true)
     public static void darkArtificialFloorCanSpawnNightMonstersUntilLit(GameTestHelper test) {
         ServerLevel world = test.getLevel();
-        BlockPos playerPos = test.absolutePos(new BlockPos(14, 0, 28)).atY(116);
+        // Separate the room from the test grid so its structures cannot fill the local cap.
+        BlockPos playerPos = new BlockPos(2600, 110, 2600);
         BlockPos room = playerPos.east(19);
         var player = fakePlayer(test);
         player.setPos(playerPos.getX() + 0.5, playerPos.getY(), playerPos.getZ() + 0.5);
@@ -617,11 +618,15 @@ public final class BiomeGameTests {
                 }
             }
         }).thenWaitUntil(() -> {
-            check(test, world.getBrightness(LightLayer.SKY, room) == 0, "the roof does not block skylight yet");
+            check(test, world.isPositionEntityTicking(room) && world.getBrightness(LightLayer.SKY, room) == 0,
+                    "the dark room is still loading: " + chunkStatus(world, room));
         }).thenExecute(() -> {
             world.players().add(player);
             setTime(world, NIGHT);
             world.updateSkyBrightness();
+            check(test, SpawnPlacements.isSpawnPositionOk(EntityTypes.ZOMBIE, world, room)
+                    && placement(EntityTypes.ZOMBIE, world, room), "Vanilla rejects the dark room fixture");
+            world.getRandom().setSeed(60317L);
             for (int i = 0; i < 96 && naturalMonsters(world, bounds).isEmpty(); i++) {
                 SkyIslandAmbientSpawns.spawnPulse(world);
             }
