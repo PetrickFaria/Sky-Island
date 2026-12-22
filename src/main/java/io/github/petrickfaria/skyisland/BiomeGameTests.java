@@ -19,10 +19,12 @@ import net.minecraft.nbt.DoubleTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.level.ClientInformation;
 import net.minecraft.tags.BiomeTags;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EntityTypes;
@@ -86,8 +88,8 @@ public final class BiomeGameTests {
         check(test, SkyIslandSpawning.isSkyIslandSlime(world, slime)
                         && !SkyIslandSpawning.isSkyIslandSlime(world, magmaCube),
                 "Superflat compatibility did not match only Sky Island slimes");
-        check(test, sky.value().getSpecialEffects().waterColor() == 0x4D984F
-                && plains.value().getSpecialEffects().waterColor() == 0x3F76E4, "water tint is incorrect");
+        check(test, sky.value().getSpecialEffects().waterColor() == 0xFF4D984F
+                && plains.value().getSpecialEffects().waterColor() == 0xFF3F76E4, "water tint is incorrect");
         var waterFog = world.environmentAttributes().getValue(EnvironmentAttributes.WATER_FOG_COLOR, test.absolutePos(BlockPos.ZERO));
         check(test, Math.round(waterFog.x() * 255) == 0x3A && Math.round(waterFog.y() * 255) == 0x4F
                 && Math.round(waterFog.z() * 255) == 0x34, "underwater fog tint is incorrect");
@@ -112,7 +114,7 @@ public final class BiomeGameTests {
         ServerLevel world = test.getLevel();
         BlockPos pos = test.absolutePos(new BlockPos(22, 8, 22));
         var list = world.environmentAttributes().getValue(EnvironmentAttributes.NATURAL_MOB_SPAWNS, pos);
-        check(test, list.getMobsInCategory(MobCategory.MONSTER).unwrap().isEmpty(),
+        check(test, list.getMobsInCategory(MobCategory.MONSTER) == null,
                 "Sky Island monsters use the environmental scheduler");
         long time = world.getOverworldClockTime();
         var nightTypes = List.of(EntityTypes.ZOMBIE, EntityTypes.SKELETON, EntityTypes.CREEPER, EntityTypes.SPIDER);
@@ -185,7 +187,8 @@ public final class BiomeGameTests {
             long originalTime = world.getOverworldClockTime();
             try {
                 setTime(world, DAY);
-                check(test, placement(EntityTypes.SLIME, world, start), "full sun or high altitude blocks grass slime spawns");
+                check(test, placement(EntityTypes.SLIME, world, start), "full sun or high altitude blocks grass slime spawns: "
+                        + SkyIslandSpawning.slimeHabitatRejection(world, start));
                 check(test, placement(EntityTypes.SLIME, world, dirt), "dirt slime spawns are blocked");
                 check(test, placement(EntityTypes.COW, world, start), "animals cannot spawn on bright grass");
                 for (BlockPos forbidden : List.of(farmland, wood, roof, lit, obstructed)) {
@@ -503,7 +506,7 @@ public final class BiomeGameTests {
         ServerLevel world = test.getLevel();
         BlockPos core = IslandEvents.STARTER_CORE;
         var forced = forceStarterChunks(world);
-        var player = (ServerPlayer) test.makeMockServerPlayer(mode);
+        var player = fakePlayer(test, mode);
         Vec3 feet = Vec3.atBottomCenterOf(core.above());
         player.setPos(feet.x, feet.y, feet.z);
         var births = new ArrayList<Birth>();
@@ -535,7 +538,8 @@ public final class BiomeGameTests {
             forced.forEach(chunk -> world.setChunkForced(chunk.x(), chunk.z(), false));
         };
         test.runAfterDelay(2500, restore);
-        test.startSequence().thenWaitUntil(() -> check(test, world.isPositionEntityTicking(core), "starter is still loading"))
+        test.startSequence().thenWaitUntil(() -> check(test, world.isPositionEntityTicking(core), "starter is still loading: "
+                        + chunkStatus(world, core)))
                 .thenExecute(() -> {
                     world.getServer().setDifficulty(Difficulty.EASY, true);
                     world.getGameRules().set(daylight, false, world.getServer());
@@ -770,7 +774,33 @@ public final class BiomeGameTests {
     }
 
     private static ServerPlayer fakePlayer(GameTestHelper test) {
-        return (ServerPlayer) test.makeMockServerPlayer(GameType.SURVIVAL);
+        return fakePlayer(test, GameType.SURVIVAL);
+    }
+
+    private static ServerPlayer fakePlayer(GameTestHelper test, GameType mode) {
+        var world = test.getLevel();
+        var player = new ServerPlayer(world.getServer(), world,
+                new GameProfile(UUID.randomUUID(), "skyisland-test"), ClientInformation.createDefault()) {
+            @Override
+            public GameType gameMode() {
+                return mode;
+            }
+
+            @Override
+            public boolean isInvulnerableTo(ServerLevel level, DamageSource source) {
+                // This test player has no network connection and is never the subject of combat checks.
+                return true;
+            }
+        };
+        mode.updatePlayerAbilities(player.getAbilities());
+        return player;
+    }
+
+    private static String chunkStatus(ServerLevel world, BlockPos position) {
+        ChunkPos chunk = ChunkPos.containing(position);
+        return "forced=" + world.getForceLoadedChunks().contains(chunk.pack())
+                + ", ready=" + world.areEntitiesActuallyLoadedAndTicking(chunk)
+                + ", loaded=" + world.areEntitiesLoaded(chunk.pack());
     }
 
     private static void setTime(ServerLevel world, long ticks) {
@@ -839,7 +869,8 @@ public final class BiomeGameTests {
         world.setChunkForced(chunk.x(), chunk.z(), true);
         grassPlatform(world, chunk, pos.getY() - 1);
         test.startSequence().thenWaitUntil(() -> {
-            check(test, world.isPositionEntityTicking(pos), "comparison chunk is still loading");
+            check(test, world.areEntitiesActuallyLoadedAndTicking(chunk), "comparison chunk is still loading: "
+                    + chunkStatus(world, pos));
         }).thenExecute(() -> {
             var player = fakePlayer(test);
             player.setPos(pos.getX() + 34, pos.getY(), pos.getZ());

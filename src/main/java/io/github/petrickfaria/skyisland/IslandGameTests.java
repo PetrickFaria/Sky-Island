@@ -776,10 +776,10 @@ public final class IslandGameTests {
             ((ChestBlockEntity) world.getBlockEntity(chestPos)).setItem(4, new ItemStack(Items.EMERALD, 17));
             world.setBlock(machinePos, machineState, 2);
             var machine = (DispenserBlockEntity) world.getBlockEntity(machinePos);
-            machine.setItem(2, new ItemStack(Items.IRON_INGOT, 23));
             machine.applyComponents(net.minecraft.core.component.DataComponentMap.builder()
                     .set(net.minecraft.core.component.DataComponents.CUSTOM_NAME,
                             net.minecraft.network.chat.Component.literal("Workshop")).build(), net.minecraft.core.component.DataComponentPatch.EMPTY);
+            machine.setItem(2, new ItemStack(Items.IRON_INGOT, 23));
             world.addFreshEntity(stand);
             world.addFreshEntity(nearby);
             check(test, otherMenu.clickMenuButton(second, IslandMenu.EXPAND), "multiplayer confirmation did not open");
