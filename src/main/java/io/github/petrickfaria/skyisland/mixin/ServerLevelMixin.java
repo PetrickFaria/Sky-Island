@@ -13,8 +13,8 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 abstract class ServerLevelMixin {
     private static final DifficultyInstance NO_HORSE_TRAP = new DifficultyInstance(Difficulty.PEACEFUL, 0, 0, 0);
 
-    // tickChunk uses local difficulty only for the natural skeleton horse trap roll.
-    @Redirect(method = "tickChunk", at = @At(value = "INVOKE",
+    // tickThunder uses local difficulty only for the natural skeleton horse trap roll.
+    @Redirect(method = "tickThunder", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/server/level/ServerLevel;getCurrentDifficultyAt(Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/DifficultyInstance;"))
     private DifficultyInstance skyisland$horseTrapDifficulty(ServerLevel world, BlockPos pos) {
         return SkyIslandSpawning.isSkyBiome(world, pos) ? NO_HORSE_TRAP : world.getCurrentDifficultyAt(pos);

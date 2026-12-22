@@ -1,17 +1,14 @@
 package io.github.petrickfaria.skyisland;
 
 import java.util.List;
-import java.util.UUID;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
@@ -25,18 +22,20 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.level.material.FluidState;
-import net.minecraft.world.level.material.Material;
+import net.minecraft.world.level.material.MapColor;
 import net.minecraft.world.level.material.PushReaction;
-import net.minecraft.world.level.storage.loot.LootContext;
+import net.minecraft.world.level.storage.loot.LootParams;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 import net.minecraft.world.phys.BlockHitResult;
-import net.minecraftforge.network.NetworkHooks;
+import net.minecraft.core.UUIDUtil;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.item.component.CustomData;
 
 final class IslandCoreBlock extends BaseEntityBlock {
     static final BooleanProperty LOCKED = BooleanProperty.create("locked");
 
-    IslandCoreBlock() {
-        super(BlockBehaviour.Properties.of(Material.METAL).strength(3.5f, 8));
+    IslandCoreBlock(BlockBehaviour.Properties properties) {
+        super(properties.mapColor(MapColor.METAL).strength(3.5f, 8).pushReaction(PushReaction.IMMOVEABLE));
         registerDefaultState(stateDefinition.any().setValue(LOCKED, false));
     }
 
@@ -50,9 +49,6 @@ final class IslandCoreBlock extends BaseEntityBlock {
 
     @Override
     public BlockEntity newBlockEntity(BlockPos pos, BlockState state) { return new IslandCoreEntity(pos, state); }
-
-    @Override
-    public PushReaction getPistonPushReaction(BlockState state) { return PushReaction.BLOCK; }
 
     @Override
     public float getDestroyProgress(BlockState state, Player player, BlockGetter level, BlockPos pos) {
@@ -76,7 +72,7 @@ final class IslandCoreBlock extends BaseEntityBlock {
     }
 
     @Override
-    public void onBlockExploded(BlockState state, Level level, BlockPos pos, Explosion explosion) {
+    public void onBlockExploded(BlockState state, ServerLevel level, BlockPos pos, Explosion explosion) {
         if (!state.getValue(LOCKED)) super.onBlockExploded(state, level, pos, explosion);
     }
 
@@ -85,9 +81,8 @@ final class IslandCoreBlock extends BaseEntityBlock {
         if (!(level instanceof ServerLevel server)) return;
         IslandData data = IslandData.get(server.getServer());
         IslandData.Island island = data.ensure(server, pos);
-        if (stack.hasTag() && stack.getTag().hasUUID(IslandData.TOKEN)) {
-            data.restore(island, stack.getTag().getUUID(IslandData.TOKEN));
-        }
+        stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag()
+                .read(IslandData.TOKEN, UUIDUtil.CODEC).ifPresent(token -> data.restore(island, token));
         setLocked(server, pos, island.linked);
     }
 
@@ -99,40 +94,20 @@ final class IslandCoreBlock extends BaseEntityBlock {
     }
 
     @Override
-    public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player,
-                                 InteractionHand hand, BlockHitResult hit) {
+    protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player,
+                                               BlockHitResult hit) {
         if (player instanceof ServerPlayer serverPlayer && level.getBlockEntity(pos) instanceof IslandCoreEntity core) {
-            NetworkHooks.openScreen(serverPlayer, core, pos);
+            serverPlayer.openMenu(core, pos);
         }
-        return InteractionResult.sidedSuccess(level.isClientSide);
+        return InteractionResult.SUCCESS;
     }
 
     @Override
-    public List<ItemStack> getDrops(BlockState state, LootContext.Builder context) {
+    public List<ItemStack> getDrops(BlockState state, LootParams.Builder context) {
         if (state.getValue(LOCKED)) return List.of();
         if (context.getOptionalParameter(LootContextParams.BLOCK_ENTITY) instanceof IslandCoreEntity core
                 && (core.droppedVault || core.hasStorage())) return List.of();
         return super.getDrops(state, context);
     }
 
-    @Override
-    public void onRemove(BlockState state, Level level, BlockPos pos, BlockState replacement, boolean moving) {
-        if (!replacement.is(this) && level instanceof ServerLevel server) {
-            IslandData data = IslandData.get(server.getServer());
-            IslandData.Island island = data.find(server, pos);
-            if (island != null && !island.linked) {
-                IslandConstruction.releaseTicket(server, island);
-                UUID token = data.removeCore(island);
-                if (token != null) {
-                    if (level.getBlockEntity(pos) instanceof IslandCoreEntity core) core.droppedVault = true;
-                    ItemStack stack = new ItemStack(SkyIsland.CORE_ITEM.get());
-                    stack.getOrCreateTag().putUUID(IslandData.TOKEN, token);
-                    var drop = new ItemEntity(level, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, stack);
-                    drop.setDefaultPickUpDelay();
-                    level.addFreshEntity(drop);
-                }
-            }
-        }
-        super.onRemove(state, level, pos, replacement, moving);
-    }
 }

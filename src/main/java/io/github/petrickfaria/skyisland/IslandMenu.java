@@ -45,10 +45,10 @@ final class IslandMenu extends AbstractContainerMenu {
         addSlot(new DepositSlot(input, 1, 9, 74));
         for (int row = 0; row < 3; row++) {
             for (int col = 0; col < 9; col++) {
-                addSlot(new Slot(inventory, col + row * 9 + 9, 44 + col * 18, 161 + row * 18));
+                addSlot(new Slot(inventory, col + row * 9 + 9, 44 + col * 18, 161 + row * 18, Slot.Section.INVENTORY));
             }
         }
-        for (int col = 0; col < 9; col++) addSlot(new Slot(inventory, col, 44 + col * 18, 219));
+        for (int col = 0; col < 9; col++) addSlot(new Slot(inventory, col, 44 + col * 18, 219, Slot.Section.HOTBAR));
         addDataSlots(snapshot);
         refresh();
     }
@@ -56,8 +56,8 @@ final class IslandMenu extends AbstractContainerMenu {
     @Override
     public boolean stillValid(Player player) {
         return player.distanceToSqr(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5) <= 64
-                && (core == null ? player.level.getBlockState(pos).is(SkyIsland.CORE.get())
-                                 : player.level.getBlockEntity(pos) == core && !core.isRemoved());
+                && (core == null ? player.level().getBlockState(pos).is(SkyIsland.CORE.get())
+                                 : player.level().getBlockEntity(pos) == core && !core.isRemoved());
     }
 
     @Override
@@ -161,7 +161,7 @@ final class IslandMenu extends AbstractContainerMenu {
 
     @Override
     public boolean clickMenuButton(Player player, int id) {
-        if (core == null || !(player.level instanceof ServerLevel world) || !stillValid(player)) return false;
+        if (core == null || !(player.level() instanceof ServerLevel world) || !stillValid(player)) return false;
         var data = IslandData.get(world.getServer());
         var island = core.record();
         if (island == null) return false;
@@ -213,7 +213,7 @@ final class IslandMenu extends AbstractContainerMenu {
 
     boolean respondToExpansion(Player player, int responseRevision, boolean confirmed) {
         if (offered == null || responseRevision != revision || core == null
-                || !(player.level instanceof ServerLevel world) || !stillValid(player)) return false;
+                || !(player.level() instanceof ServerLevel world) || !stillValid(player)) return false;
         var approved = offered;
         var reviewedJob = offeredJob;
         offered = null;
@@ -246,9 +246,9 @@ final class IslandMenu extends AbstractContainerMenu {
     static void withdraw(Inventory inventory, IslandData.Island island, int material) {
         ItemStack payout = new ItemStack(IslandCoreEntity.item(material),
                 Math.min(64, island.available(material)));
-        for (int index = 0; index < inventory.items.size() && !payout.isEmpty(); index++) {
-            ItemStack existing = inventory.items.get(index);
-            if (!existing.isEmpty() && ItemStack.isSameItemSameTags(existing, payout)) {
+        for (int index = 0; index < inventory.getNonEquipmentItems().size() && !payout.isEmpty(); index++) {
+            ItemStack existing = inventory.getNonEquipmentItems().get(index);
+            if (!existing.isEmpty() && ItemStack.isSameItemSameComponents(existing, payout)) {
                 int inserted = Math.min(payout.getCount(), Math.max(0, existing.getMaxStackSize() - existing.getCount()));
                 existing.grow(inserted);
                 payout.shrink(inserted);
@@ -267,7 +267,7 @@ final class IslandMenu extends AbstractContainerMenu {
         private final int material;
 
         DepositSlot(SimpleContainer container, int material, int x, int y) {
-            super(container, material, x, y);
+            super(container, material, x, y, material == 0 ? Slot.Section.INPUT : Slot.Section.SECOND_INPUT);
             this.material = material;
         }
 

@@ -1,1 +1,7 @@
-{"pack":{"pack_format":9,"description":"Sky Island resources"}}
+{
+  "pack": {
+    "description": "Sky Island resources",
+    "min_format": 104,
+    "max_format": 129
+  }
+}

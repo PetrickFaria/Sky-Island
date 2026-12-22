@@ -1,10 +1,12 @@
 # Sky Island
 
-Mod para Minecraft Java Edition 1.19.2 com Forge 43.5.0 e Java 17. A Central da Ilha constrói ilhas cilíndricas de 11 camadas. A superfície de terra tem raio de 15 blocos no nível 1 e de 195 no nível 37. A borda externa de tijolos de pedra acrescenta um bloco ao raio, resultando em diâmetros de 33 a 393 blocos. A interface está disponível em português brasileiro e inglês americano.
+Mod para Minecraft Java Edition 26.4.1 com Forge 68.0.1 e Java 25. A Central da Ilha constrói ilhas cilíndricas de 11 camadas. A superfície de terra tem raio de 15 blocos no nível 1 e de 195 no nível 37. A borda externa de tijolos de pedra acrescenta um bloco ao raio, resultando em diâmetros de 33 a 393 blocos. A interface está disponível em português brasileiro e inglês americano.
+
+A versão para Minecraft 1.19.2 permanece disponível na branch `main` e nos releases `v1.0.x`.
 
 ## Instalação
 
-Coloque `Sky-Island-1.0.14.jar` na pasta `mods` de uma instância com Forge 43.5.0. Use o mesmo JAR no cliente e no servidor dedicado. Para atualizar o mod em um mundo em uso, faça uma cópia do mundo primeiro.
+Coloque `Sky-Island-26.4.1-1.0.0.jar` na pasta `mods` de uma instância com Forge 68.0.1. Use o mesmo JAR no cliente e no servidor dedicado. Para atualizar o mod em um mundo em uso, faça uma cópia do mundo primeiro.
 
 ## Central da Ilha
 
@@ -34,7 +36,7 @@ Ilhas das versões anteriores conservam seu nível e seu território original ao
 
 ## Desenvolvimento
 
-Use Java 17 e o Gradle Wrapper 8.8. Em Windows, use `gradlew.bat`.
+Use Java 25 e o Gradle Wrapper 9.7.1. Em Windows, use `gradlew.bat`.
 
 ```sh
 ./gradlew build
@@ -43,13 +45,13 @@ Use Java 17 e o Gradle Wrapper 8.8. Em Windows, use `gradlew.bat`.
 ./gradlew runClient
 ```
 
-O JAR reobfuscado fica em `build/libs/`. Os testes JUnit cobrem custo, geometria e progressão. Os GameTests exercitam as operações em um servidor de teste do Forge. Para executar a verificação do JAR em um servidor dedicado já instalado, use uma instância descartável, destinada ao teste de geração e reinicialização, com o JAR em `mods/`, a EULA aceita e o preset configurado:
+O JAR compilado fica em `build/libs/`. Os testes JUnit cobrem custo, geometria e progressão. Os GameTests exercitam as operações em um servidor de teste do Forge. Para executar a verificação do JAR em um servidor dedicado já instalado, use uma instância descartável, destinada ao teste de geração e reinicialização, com o JAR em `mods/`, a EULA aceita e o preset configurado:
 
 ```sh
 python3 scripts/smoke_server.py /caminho/para/servidor-forge --world conjunto-de-teste
 ```
 
-O workflow de CI executa JUnit e GameTests e gera um artefato com o JAR, o SHA-256 e o commit. Publicar uma tag `v<versão>` executa as verificações antes de criar uma release.
+O workflow de CI executa JUnit e GameTests e gera um artefato com o JAR, o SHA-256 e o commit. Publicar uma tag `forge-26.4.1-v<versão>` executa as verificações antes de criar uma release.
 
 ## Configuração
 

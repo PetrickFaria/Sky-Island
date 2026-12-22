@@ -18,7 +18,7 @@ abstract class LevelChunkMixin {
     // Vanilla stone bricks do not carry ownership. Observe an actual change even
     // when a piston, command or mod performed it without a Forge player event.
     @Inject(method = "setBlockState", at = @At("RETURN"))
-    private void skyisland$recordRimChange(BlockPos pos, BlockState next, boolean moving,
+    private void skyisland$recordRimChange(BlockPos pos, BlockState next, int flags,
                                            CallbackInfoReturnable<BlockState> result) {
         BlockState previous = result.getReturnValue();
         if (previous == null || !(getLevel() instanceof ServerLevel level)) return;

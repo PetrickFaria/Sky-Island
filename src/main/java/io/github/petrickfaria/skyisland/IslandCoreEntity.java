@@ -2,6 +2,11 @@ package io.github.petrickfaria.skyisland;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.UUIDUtil;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.component.CustomData;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.MenuProvider;
@@ -23,6 +28,26 @@ final class IslandCoreEntity extends BlockEntity implements MenuProvider {
     private LazyOptional<IItemHandler> handler = LazyOptional.of(Input::new);
 
     IslandCoreEntity(BlockPos pos, BlockState state) { super(SkyIsland.CORE_ENTITY.get(), pos, state); }
+
+    @Override
+    public void preRemoveSideEffects(BlockPos pos, BlockState state) {
+        if (!(level instanceof ServerLevel world)) return;
+        IslandData data = IslandData.get(world.getServer());
+        IslandData.Island island = data.find(world, pos);
+        if (island == null || island.linked) return;
+        IslandConstruction.releaseTicket(world, island);
+        var token = data.removeCore(island);
+        if (token != null) {
+            droppedVault = true;
+            ItemStack stack = new ItemStack(SkyIsland.CORE_ITEM.get());
+            CompoundTag tag = new CompoundTag();
+            tag.store(IslandData.TOKEN, UUIDUtil.CODEC, token);
+            stack.set(DataComponents.CUSTOM_DATA, CustomData.of(tag));
+            var drop = new ItemEntity(world, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, stack);
+            drop.setDefaultPickUpDelay();
+            world.addFreshEntity(drop);
+        }
+    }
 
     @Override
     public Component getDisplayName() { return Component.translatable("block.skyisland.island_core"); }

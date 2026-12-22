@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "OTO",
+    "IRI",
+    "OTO"
+  ],
+  "key": {
+    "O": "minecraft:obsidian",
+    "T": "minecraft:stone_bricks",
+    "I": "minecraft:iron_ingot",
+    "R": "minecraft:redstone_block"
+  },
+  "result": {
+    "id": "skyisland:island_core"
+  }
+}

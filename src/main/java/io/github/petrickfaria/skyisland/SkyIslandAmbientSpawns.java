@@ -7,30 +7,25 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.RandomSource;
-import net.minecraft.util.random.WeightedRandomList;
+import net.minecraft.util.random.WeightedList;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.MobCategory;
-import net.minecraft.world.entity.MobSpawnType;
+import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.SpawnPlacements;
-import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.level.LightLayer;
-import net.minecraft.world.level.NaturalSpawner;
-import net.minecraft.world.level.biome.MobSpawnSettings.SpawnerData;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.AABB;
-import net.minecraftforge.common.ForgeHooks;
 import net.minecraftforge.event.ForgeEventFactory;
 import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
 
 import static io.github.petrickfaria.skyisland.SpawnDiagnostics.Rejection;
 import static io.github.petrickfaria.skyisland.SpawnDiagnostics.reject;
 
-@Mod.EventBusSubscriber(modid = SkyIsland.ID)
 final class SkyIslandAmbientSpawns {
     static final int INTERVAL = 100;
     static final int NIGHT_DISTANCE = 12;
@@ -41,15 +36,14 @@ final class SkyIslandAmbientSpawns {
     private static final int COLUMNS_PER_PULSE = 64;
     private static final int GROUP_RADIUS = 4;
     private static final double NIGHT_PROBABILITY = 0.70;
-    private static final WeightedRandomList<SpawnerData> NIGHT_MONSTERS = WeightedRandomList.create(
-            new SpawnerData(EntityType.ZOMBIE, 95, 1, 1), new SpawnerData(EntityType.SKELETON, 100, 1, 1),
-            new SpawnerData(EntityType.SPIDER, 100, 1, 1), new SpawnerData(EntityType.CREEPER, 100, 1, 1));
+    private static final WeightedList<EntityType<?>> NIGHT_MONSTERS = WeightedList.<EntityType<?>>builder()
+            .add(EntityTypes.ZOMBIE, 95).add(EntityTypes.SKELETON, 100)
+            .add(EntityTypes.SPIDER, 100).add(EntityTypes.CREEPER, 100).build();
 
     private SkyIslandAmbientSpawns() {}
 
-    @SubscribeEvent
-    public static void onLevelTick(TickEvent.LevelTickEvent event) {
-        if (event.phase == TickEvent.Phase.END && event.level instanceof ServerLevel world
+    static void onLevelTick(TickEvent.LevelTickEvent.Post event) {
+        if (event.level() instanceof ServerLevel world
                 && world.getGameTime() % INTERVAL == 0) {
             spawnPulse(world);
         }
@@ -62,8 +56,8 @@ final class SkyIslandAmbientSpawns {
             return;
         }
         String blocked = world.getDifficulty() == Difficulty.PEACEFUL ? "peaceful"
-                : !world.getServer().isSpawningMonsters() ? "server_monsters_disabled"
-                : !world.getGameRules().getBoolean(GameRules.RULE_DOMOBSPAWNING) ? "mob_spawning_rule_disabled" : null;
+                : !world.isSpawningMonsters() ? "server_monsters_disabled"
+                : !world.getGameRules().get(GameRules.SPAWN_MOBS) ? "mob_spawning_rule_disabled" : null;
         if (blocked != null) {
             if (diagnose) SpawnDiagnostics.pulse(world, blocked, 0);
             return;
@@ -99,7 +93,7 @@ final class SkyIslandAmbientSpawns {
             reject(diagnostics, Rejection.POPULATION);
             return;
         }
-        EntityType<?> type = day ? EntityType.SLIME : NIGHT_MONSTERS.getRandom(world.getRandom()).orElseThrow().type;
+        EntityType<?> type = day ? EntityTypes.SLIME : NIGHT_MONSTERS.getRandom(world.getRandom()).orElseThrow();
         if (diagnostics != null) diagnostics.species = EntityType.getKey(type).toString();
         var search = new SpawnSearch(world, player, players, type, day, minimum * minimum, maximum * maximum, diagnostics);
         BlockPos site = search.find(player.blockPosition(), maximum, COLUMNS_PER_PULSE);
@@ -120,8 +114,8 @@ final class SkyIslandAmbientSpawns {
     }
 
     private static boolean countsTowardLimit(Mob mob, boolean day) {
-        return day ? mob.getType() == EntityType.SLIME
-                : mob.getType() != EntityType.SLIME && mob.getType() != EntityType.DROWNED
+        return day ? mob.getType() == EntityTypes.SLIME
+                : mob.getType() != EntityTypes.SLIME && mob.getType() != EntityTypes.DROWNED
                         && mob.getType().getCategory() == MobCategory.MONSTER;
     }
 
@@ -135,20 +129,16 @@ final class SkyIslandAmbientSpawns {
                                     Predicate<Mob> countsTowardLimit, SpawnDiagnostics diagnostics) {
         if (available <= 0) return reject(diagnostics, Rejection.POPULATION);
         if (diagnostics != null) diagnostics.creationAttempts++;
-        if (!(type.create(world) instanceof Mob mob)) return reject(diagnostics, Rejection.CREATION);
-        var reason = MobSpawnType.NATURAL;
+        if (!(type.create(world, EntitySpawnReason.NATURAL) instanceof Mob mob)) return reject(diagnostics, Rejection.CREATION);
+        var reason = EntitySpawnReason.NATURAL;
         double x = pos.getX() + 0.5;
         double z = pos.getZ() + 0.5;
-        mob.moveTo(x, pos.getY(), z, world.getRandom().nextFloat() * 360, 0);
-        int permission = ForgeHooks.canEntitySpawn(mob, world, x, pos.getY(), z, null, reason);
-        if (permission < 0) return reject(diagnostics, Rejection.FORGE_CHECK_SPAWN);
-        if (permission == 0 && !mob.checkSpawnRules(world, reason)) return reject(diagnostics, Rejection.MOB_RULE);
-        if (!mob.checkSpawnObstruction(world)) return reject(diagnostics, Rejection.OBSTRUCTION);
-        if (!ForgeEventFactory.doSpecialSpawn(mob, world, (float) x, pos.getY(), (float) z, null, reason)) {
-            mob.finalizeSpawn(world, world.getCurrentDifficultyAt(pos), reason, null, null);
-        } else if (diagnostics != null) {
-            diagnostics.forgeFinalizations++;
+        mob.snapTo(x, pos.getY(), z, world.getRandom().nextFloat() * 360, 0);
+        if (!ForgeEventFactory.checkSpawnPosition(mob, world, reason)) {
+            return reject(diagnostics, Rejection.FORGE_CHECK_SPAWN);
         }
+        if (!mob.checkSpawnObstruction(world)) return reject(diagnostics, Rejection.OBSTRUCTION);
+        ForgeEventFactory.onFinalizeSpawn(mob, world, world.getCurrentDifficultyAt(pos), reason, null);
         // Finalization can enlarge a slime or add a jockey. Count passengers before adding the group.
         if (!world.noCollision(mob, mob.getBoundingBox())) return reject(diagnostics, Rejection.FINAL_COLLISION);
         if (mob.getSelfAndPassengers().filter(entity -> entity instanceof Mob passenger && countsTowardLimit.test(passenger))
@@ -202,7 +192,7 @@ final class SkyIslandAmbientSpawns {
         }
 
         private BlockPos findIndoor(LevelChunk chunk, int x, int z, int surface, double verticalRange) {
-            int lower = Math.max(world.getMinBuildHeight() + 1, (int) Math.ceil(origin.getY() - verticalRange));
+            int lower = Math.max(world.getMinY() + 1, (int) Math.ceil(origin.getY() - verticalRange));
             int upper = Math.min(surface - 1, (int) Math.floor(origin.getY() + verticalRange));
             if (upper < lower) return null;
             int height = upper - lower + 1;
@@ -210,9 +200,9 @@ final class SkyIslandAmbientSpawns {
             var pos = new BlockPos.MutableBlockPos();
             for (int offset = 0; offset < height; offset++) {
                 pos.set(x, lower + (start + offset) % height, z);
-                if (chunk.getBlockState(pos).getMaterial().isSolid()) continue;
+                if (chunk.getBlockState(pos).isSolid()) continue;
                 pos.move(0, -1, 0);
-                boolean hasFloor = chunk.getBlockState(pos).getMaterial().isSolid();
+                boolean hasFloor = chunk.getBlockState(pos).isSolid();
                 if (hasFloor && valid(pos.move(0, 1, 0))) return pos.immutable();
             }
             return null;
@@ -240,13 +230,13 @@ final class SkyIslandAmbientSpawns {
             }
             if (!world.isPositionEntityTicking(pos)) return reject(diagnostics, Rejection.CHUNK);
             if (!SkyIslandSpawning.isSkyBiome(world, pos)) return reject(diagnostics, Rejection.BIOME);
-            if (!NaturalSpawner.isSpawnPositionOk(SpawnPlacements.getPlacementType(type), world, pos, type)) {
+            if (!SpawnPlacements.isSpawnPositionOk(type, world, pos)) {
                 return rejectPlacement(pos, Rejection.VANILLA_PLACEMENT);
             }
-            if (!SpawnPlacements.checkSpawnRules(type, world, MobSpawnType.NATURAL, pos, world.getRandom())) {
+            if (!SpawnPlacements.checkSpawnRules(type, world, EntitySpawnReason.NATURAL, pos, world.getRandom())) {
                 return rejectPlacement(pos, Rejection.SPAWN_PLACEMENT);
             }
-            return world.noCollision(type.getAABB(x, pos.getY(), z)) || reject(diagnostics, Rejection.COLLISION);
+            return world.noCollision(type.getSpawnAABB(x, pos.getY(), z)) || reject(diagnostics, Rejection.COLLISION);
         }
 
         private boolean rejectPlacement(BlockPos pos, Rejection fallback) {

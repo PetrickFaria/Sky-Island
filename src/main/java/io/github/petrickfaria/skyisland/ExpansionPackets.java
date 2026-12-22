@@ -1,40 +1,39 @@
 package io.github.petrickfaria.skyisland;
 
 import java.util.List;
-import java.util.Optional;
-import java.util.function.Supplier;
 import net.minecraft.network.FriendlyByteBuf;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.fml.DistExecutor;
+import net.minecraftforge.fml.loading.FMLEnvironment;
 import net.minecraftforge.network.NetworkDirection;
-import net.minecraftforge.network.NetworkEvent;
-import net.minecraftforge.network.NetworkRegistry;
+import net.minecraftforge.event.network.CustomPayloadEvent;
+import net.minecraftforge.network.ChannelBuilder;
 import net.minecraftforge.network.PacketDistributor;
-import net.minecraftforge.network.simple.SimpleChannel;
+import net.minecraftforge.network.SimpleChannel;
 
 final class ExpansionPackets {
-    private static final String PROTOCOL = "4";
-    private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
-            ResourceLocation.fromNamespaceAndPath(SkyIsland.ID, "expansion"), () -> PROTOCOL,
-            PROTOCOL::equals, PROTOCOL::equals);
+    private static final int PROTOCOL = 5;
+    private static final SimpleChannel CHANNEL = ChannelBuilder
+            .named(Identifier.fromNamespaceAndPath(SkyIsland.ID, "expansion"))
+            .networkProtocolVersion(PROTOCOL).simpleChannel();
 
     private ExpansionPackets() {}
 
     static void register() {
-        CHANNEL.registerMessage(0, Preview.class, Preview::encode, Preview::decode, Preview::receive,
-                Optional.of(NetworkDirection.PLAY_TO_CLIENT));
-        CHANNEL.registerMessage(1, Decision.class, Decision::encode, Decision::decode, Decision::receive,
-                Optional.of(NetworkDirection.PLAY_TO_SERVER));
+        CHANNEL.messageBuilder(Preview.class, 0, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(Preview::encode).decoder(Preview::decode).consumerMainThread(Preview::receive).add();
+        CHANNEL.messageBuilder(Decision.class, 1, NetworkDirection.PLAY_TO_SERVER)
+                .encoder(Decision::encode).decoder(Decision::decode).consumerMainThread(Decision::receive).add();
+        CHANNEL.build();
     }
 
     static void offer(ServerPlayer player, Preview preview) {
-        CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), preview);
+        CHANNEL.send(preview, PacketDistributor.PLAYER.with(player));
     }
 
     static void respond(Preview preview, boolean confirmed) {
-        CHANNEL.sendToServer(new Decision(preview.menuId(), preview.revision(), confirmed));
+        CHANNEL.send(new Decision(preview.menuId(), preview.revision(), confirmed), PacketDistributor.SERVER.noArg());
     }
 
     record Preview(int menuId, int revision, int level, int target, int currentDiameter, int targetDiameter,
@@ -42,23 +41,33 @@ final class ExpansionPackets {
         void encode(FriendlyByteBuf buf) {
             buf.writeVarInt(menuId).writeVarInt(revision).writeVarInt(level).writeVarInt(target)
                     .writeVarInt(currentDiameter).writeVarInt(targetDiameter).writeVarInt(occupied);
-            buf.writeCollection(rows, (out, row) -> {
-                out.writeUtf(row.description());
-                out.writeBoolean(row.entity());
-                out.writeVarInt(row.count());
-            });
+            buf.writeVarInt(rows.size());
+            for (var row : rows) {
+                buf.writeUtf(row.description());
+                buf.writeBoolean(row.entity());
+                buf.writeVarInt(row.count());
+            }
         }
 
         static Preview decode(FriendlyByteBuf buf) {
-            return new Preview(buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readVarInt(),
-                    buf.readVarInt(), buf.readVarInt(),
-                    buf.readList(in -> new ExpansionObstacles.Row(in.readUtf(), in.readBoolean(), in.readVarInt())));
+            int menuId = buf.readVarInt();
+            int revision = buf.readVarInt();
+            int level = buf.readVarInt();
+            int target = buf.readVarInt();
+            int currentDiameter = buf.readVarInt();
+            int targetDiameter = buf.readVarInt();
+            int occupied = buf.readVarInt();
+            int size = buf.readVarInt();
+            if (size < 0 || size > buf.readableBytes() / 3) throw new IllegalArgumentException("Invalid obstacle count");
+            var rows = new java.util.ArrayList<ExpansionObstacles.Row>(size);
+            for (int i = 0; i < size; i++) {
+                rows.add(new ExpansionObstacles.Row(buf.readUtf(), buf.readBoolean(), buf.readVarInt()));
+            }
+            return new Preview(menuId, revision, level, target, currentDiameter, targetDiameter, occupied, List.copyOf(rows));
         }
 
-        void receive(Supplier<NetworkEvent.Context> context) {
-            context.get().enqueueWork(() ->
-                    DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> ExpansionConfirmScreen.show(this)));
-            context.get().setPacketHandled(true);
+        void receive(CustomPayloadEvent.Context context) {
+            if (FMLEnvironment.dist == Dist.CLIENT) ExpansionConfirmScreen.show(this);
         }
     }
 
@@ -71,15 +80,11 @@ final class ExpansionPackets {
             return new Decision(buf.readVarInt(), buf.readVarInt(), buf.readBoolean());
         }
 
-        void receive(Supplier<NetworkEvent.Context> context) {
-            var ctx = context.get();
-            ctx.enqueueWork(() -> {
-                ServerPlayer player = ctx.getSender();
-                if (player != null && player.containerMenu instanceof IslandMenu menu && menu.containerId == menuId) {
-                    menu.respondToExpansion(player, revision, confirmed);
-                }
-            });
-            ctx.setPacketHandled(true);
+        void receive(CustomPayloadEvent.Context context) {
+            ServerPlayer player = context.getSender();
+            if (player != null && player.containerMenu instanceof IslandMenu menu && menu.containerId == menuId) {
+                menu.respondToExpansion(player, revision, confirmed);
+            }
         }
     }
 }

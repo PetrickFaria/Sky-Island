@@ -1,17 +1,30 @@
 package io.github.petrickfaria.skyisland.mixin;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Holder;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTestServer;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.level.levelgen.presets.WorldPreset;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.ModifyArg;
+import org.spongepowered.asm.mixin.injection.ModifyVariable;
+import org.spongepowered.asm.mixin.injection.Redirect;
 
-@Mixin(value = GameTestServer.class, remap = false)
+@Mixin(GameTestServer.class)
 abstract class BiomeGameTestServerMixin {
-    // Forge 1.19.2 hardcodes Y=-60 for its test structures, below the Sky Island world.
-    @ModifyArg(method = "startTests", index = 1, at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/gametest/framework/GameTestRunner;runTestBatches(Ljava/util/Collection;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/Rotation;Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/gametest/framework/GameTestTicker;I)Ljava/util/Collection;"))
-    private BlockPos skyisland$placeBiomeFixturesAboveOcean(BlockPos origin) {
-        return origin.offset(1600, 160, 1600);
+    @Redirect(method = "lambda$create$1", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/core/HolderLookup$RegistryLookup;getOrThrow(Lnet/minecraft/resources/ResourceKey;)Lnet/minecraft/core/Holder$Reference;"))
+    private static Holder.Reference<WorldPreset> skyisland$useSkyIslandPreset(
+            HolderLookup.RegistryLookup<WorldPreset> presets, ResourceKey<WorldPreset> ignored) {
+        return presets.getOrThrow(ResourceKey.create(Registries.WORLD_PRESET,
+                Identifier.fromNamespaceAndPath("skyisland", "sky_island")));
+    }
+
+    @ModifyVariable(method = "startTests", at = @At("STORE"), ordinal = 0)
+    private BlockPos skyisland$placeFixturesAboveOcean(BlockPos ignored) {
+        return new BlockPos(1600, 100, 1600);
     }
 }

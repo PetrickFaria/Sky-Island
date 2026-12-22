@@ -1,90 +1,66 @@
-buildscript {
-    repositories {
-        maven { url = 'https://maven.minecraftforge.net/' }
-        mavenCentral()
-    }
-    dependencies { classpath 'org.spongepowered:mixingradle:0.7.38' }
-}
-
 plugins {
     id 'java'
-    id 'net.minecraftforge.gradle' version '6.0.54'
-}
-
-apply plugin: 'org.spongepowered.mixin'
-
-mixin {
-    add sourceSets.main, 'skyisland.refmap.json'
-    config 'skyisland.mixins.json'
+    id 'net.minecraftforge.gradle' version '7.0.42'
 }
 
 group = 'io.github.petrickfaria'
-version = '1.0.14'
-java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+version = '1.0.0'
+java.toolchain.languageVersion = JavaLanguageVersion.of(25)
 
 def biomeTests = providers.gradleProperty('skyBiomeTests').isPresent()
-def gameTestDirectory = file(biomeTests ? 'build/skyBiomeTestServer' : 'build/gameTestServer')
+def gameTestDirectory = layout.projectDirectory.dir(biomeTests ? 'run/skyBiomeTestServer' : 'run/gameTestServer')
 
 minecraft {
-    mappings channel: 'official', version: '1.19.2'
     runs {
         configureEach {
-            workingDirectory project.file("run/${name}")
-            property 'forge.enabledGameTestNamespaces', biomeTests ? 'skyisland_biome' : 'skyisland'
-            mods {
-                skyisland { source sourceSets.main }
-            }
+            workingDir = layout.projectDirectory.dir("run/${name}")
+            systemProperty 'eventbus.api.strictRuntimeChecks', 'true'
+            args '--mixin.config=skyisland.mixins.json'
         }
-        client {}
-        server { args '--nogui' }
-        gameTestServer {
-            workingDirectory gameTestDirectory
-            args '--world', "tests-${UUID.randomUUID()}"
-            if (biomeTests) args '--spawnPos', '1600,100,1600', '--mixin.config', 'skyisland.gametest.mixins.json'
+        register('client')
+        register('server') {
+            args '--nogui'
+        }
+        register('gameTestServer') {
+            workingDir = gameTestDirectory
+            systemProperty 'forge.enabledGameTestNamespaces', biomeTests ? 'skyisland_biome' : 'skyisland'
+            if (biomeTests) args '--mixin.config=skyisland.gametest.mixins.json'
+            args '--tests', (providers.gradleProperty('skyTestFilter').orElse(biomeTests ? 'skyisland_biome:*' : 'skyisland:*').get())
         }
     }
 }
 
 repositories {
+    minecraft.mavenizer(it)
+    maven fg.forgeMaven
+    maven fg.minecraftLibsMaven
     mavenCentral()
-    maven { url = 'https://maven.minecraftforge.net/' }
 }
 
 dependencies {
-    annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
-    minecraft 'net.minecraftforge:forge:1.19.2-43.5.0'
+    implementation minecraft.dependency('net.minecraftforge:forge:26.4.1-68.0.1')
+    annotationProcessor 'net.minecraftforge:eventbus-validator:7.0.6'
     testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
-tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
 test { useJUnitPlatform() }
+
 processResources {
-    from('src/main/resources/data/skyisland/structures/test_area.nbt') {
-        into 'data/skyisland_biome/structures'
+    from('src/main/resources/data/skyisland/structure/test_area.nbt') {
+        into 'data/skyisland_biome/structure'
     }
 }
+
 jar {
-    archiveBaseName = 'Sky-Island'
-    exclude '**/IslandGameTests*.class', '**/BiomeGameTests*.class', '**/BiomeGameTestServerMixin.class',
-            'skyisland.gametest.mixins.json', 'data/*/structures/test_area.nbt'
+    archiveBaseName = 'Sky-Island-26.4.1'
+    exclude '**/IslandGameTests*.class', '**/BiomeGameTests*.class', '**/BiomeGameTestServerMixin.class', 'skyisland.gametest.mixins.json',
+            'data/*/structure/test_area.nbt', 'data/*/test_environment/**'
     manifest.attributes('Implementation-Version': project.version, 'MixinConfigs': 'skyisland.mixins.json')
     preserveFileTimestamps = false
     reproducibleFileOrder = true
-    finalizedBy 'reobfJar'
-}
-
-tasks.matching { it.name == 'runGameTestServer' }.configureEach {
-    doFirst {
-        def properties = new File(gameTestDirectory, 'server.properties')
-        properties.parentFile.mkdirs()
-        properties.text = biomeTests ? """level-type=skyisland:sky_island
-generate-structures=false
-level-seed=72315
-""" : """level-type=minecraft:flat
-generate-structures=false
-level-seed=72315
-generator-settings={"biome":"minecraft:plains","layers":[{"block":"minecraft:bedrock","height":1},{"block":"minecraft:dirt","height":2},{"block":"minecraft:grass_block","height":1}]}
-"""
-    }
 }

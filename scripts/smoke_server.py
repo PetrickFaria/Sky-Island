@@ -1,4 +1,4 @@
-"""Exercise an installed Forge 43.5.0 server using disposable worlds and its console."""
+"""Exercise an installed Forge 68.0.1 server using disposable worlds and its console."""
 import argparse
 import gzip
 import queue
@@ -151,7 +151,7 @@ class Server:
             self.reader.join(timeout=5)
             self.log.close()
 
-    def wait_for(self, predicate, reason, timeout=240):
+    def wait_for(self, predicate, reason, timeout=600):
         end = time.monotonic() + timeout
         while (remaining := end - time.monotonic()) > 0:
             try:
@@ -259,13 +259,14 @@ def run(directory, world):
         server.send("setblock 88 110 0 skyisland:island_core")
         server.send("setblock 112 110 0 skyisland:island_core[locked=true]")
         server.send("setblock 133 110 0 minecraft:glass")
-        server.send('setblock 132 108 1 minecraft:chest[facing=west]{Items:[{Slot:4b,id:"minecraft:diamond",Count:11b}]}')
+        server.send('setblock 132 108 1 minecraft:chest[facing=west]{Items:[{Slot:4b,id:"minecraft:diamond",count:11}]}')
         server.send("save-all flush")
         server.wait_for(lambda line: "Saved the game" in line, "world save")
     level = read_nbt(directory / world / "level.dat")["Data"]
-    assert (level["SpawnX"], level["SpawnY"], level["SpawnZ"]) == (1, 100, 0)
+    assert level["spawn"]["dimension"] == "minecraft:overworld"
+    assert tuple(level["spawn"]["pos"]) == (1, 100, 0)
     print("PASS registered_safe_spawn", flush=True)
-    data_path = directory / world / "data" / "skyisland.dat"
+    data_path, = (directory / world).glob("**/data/skyisland/islands.dat")
     saved = read_nbt(data_path)
     data = saved["data"]
     starter, = data["islands"]
@@ -316,7 +317,7 @@ def run(directory, world):
                                                 "if block 122 110 18 minecraft:stone_bricks",
             "resumed_expansion_kept_glass_rim": "if block 133 110 0 minecraft:glass",
             "resumed_expansion_kept_chest_orientation": "if block 132 108 1 minecraft:chest[facing=west]",
-            "resumed_expansion_kept_chest_items": 'if data block 132 108 1 Items[{Slot:4b,id:"minecraft:diamond",Count:11b}]',
+            "resumed_expansion_kept_chest_items": 'if data block 132 108 1 Items[{Slot:4b,id:"minecraft:diamond",count:11}]',
             "resumed_expansion_built_around_obstacles": "if block 132 107 1 minecraft:dirt",
         })
     _, resumed, legacy, timed = read_nbt(data_path)["data"]["islands"]

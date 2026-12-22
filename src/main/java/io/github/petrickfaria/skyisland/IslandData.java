@@ -1,5 +1,8 @@
 package io.github.petrickfaria.skyisland;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.BitSet;
 import java.util.Collection;
 import java.util.HashSet;
@@ -11,8 +14,10 @@ import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.Tag;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.nbt.NbtAccounter;
+import net.minecraft.nbt.NbtIo;
+import net.minecraft.core.UUIDUtil;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
@@ -20,10 +25,15 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.saveddata.SavedData;
+import net.minecraft.world.level.saveddata.SavedDataType;
+import net.minecraft.world.level.storage.LevelResource;
 
 import io.github.petrickfaria.skyisland.IslandShape.Layout;
 
 final class IslandData extends SavedData {
+    static final SavedDataType<IslandData> TYPE = new SavedDataType<>(
+            Identifier.fromNamespaceAndPath(SkyIsland.ID, "islands"), IslandData::new,
+            CompoundTag.CODEC.xmap(IslandData::load, data -> data.save(new CompoundTag())), null);
     static final String TOKEN = "SkyIslandStorage";
     private final Map<Address, Island> islands = new LinkedHashMap<>();
     private final Map<UUID, Vault> vaults = new LinkedHashMap<>();
@@ -37,9 +47,9 @@ final class IslandData extends SavedData {
         String translation() { return "skyisland.status." + name().toLowerCase(java.util.Locale.ROOT); }
     }
 
-    record Address(ResourceLocation dimension, BlockPos core) {
+    record Address(Identifier dimension, BlockPos core) {
         static Address at(ServerLevel level, BlockPos pos) {
-            return new Address(level.dimension().location(), pos.immutable());
+            return new Address(level.dimension().identifier(), pos.immutable());
         }
     }
 
@@ -102,12 +112,31 @@ final class IslandData extends SavedData {
         }
 
         static Vault load(CompoundTag tag) {
-            return new Vault(tag.getInt("dirt"), tag.getInt("bricks"), tag.getInt("xp"));
+            return new Vault(tag.getIntOr("dirt", 0), tag.getIntOr("bricks", 0), tag.getIntOr("xp", 0));
         }
     }
 
     static IslandData get(MinecraftServer server) {
-        return server.overworld().getDataStorage().computeIfAbsent(IslandData::load, IslandData::new, "skyisland");
+        var storage = server.overworld().getDataStorage();
+        IslandData current = storage.get(TYPE);
+        if (current != null) return current;
+        Path root = server.getWorldPath(LevelResource.ROOT);
+        Path legacy = root.resolve("data/skyisland.dat");
+        if (!Files.exists(legacy)) {
+            legacy = root.resolve("dimensions/minecraft/overworld/data/skyisland.dat");
+        }
+        if (!Files.exists(legacy)) return storage.computeIfAbsent(TYPE);
+        Path source = legacy;
+        try {
+            CompoundTag wrapper = NbtIo.readCompressed(source, NbtAccounter.unlimitedHeap());
+            IslandData migrated = load(wrapper.getCompound("data").orElseThrow(
+                    () -> new IllegalStateException("Missing Sky Island data in " + source)));
+            migrated.setDirty();
+            storage.set(TYPE, migrated);
+            return migrated;
+        } catch (IOException e) {
+            throw new IllegalStateException("Unable to read legacy Sky Island data at " + source, e);
+        }
     }
 
     Collection<Island> islands() { return islands.values(); }
@@ -122,7 +151,7 @@ final class IslandData extends SavedData {
 
     void entityLeft(ServerLevel world, Entity entity) {
         for (Island island : checking) {
-            if (island.level == 0 || !island.address.dimension().equals(world.dimension().location())) continue;
+            if (island.level == 0 || !island.address.dimension().equals(world.dimension().identifier())) continue;
             ExpansionObstacles.entityLeft(island, island.job, entity);
         }
     }
@@ -132,7 +161,7 @@ final class IslandData extends SavedData {
         var iterator = checking.iterator();
         while (iterator.hasNext()) {
             Island island = iterator.next();
-            if (!island.address.dimension().equals(level.dimension().location())) continue;
+            if (!island.address.dimension().equals(level.dimension().identifier())) continue;
             BlockPos center = island.address.core();
             BlockPos offset = pos.subtract(center);
             if (!island.job.plan.addsBlock(offset.getX(), offset.getY(), offset.getZ())) continue;
@@ -209,7 +238,7 @@ final class IslandData extends SavedData {
     void changed(ServerLevel level, BlockPos pos) {
         for (Island island : islands.values()) {
             BlockPos center = island.address.core();
-            if (pos.getY() != center.getY() || !island.address.dimension().equals(level.dimension().location())) continue;
+            if (pos.getY() != center.getY() || !island.address.dimension().equals(level.dimension().identifier())) continue;
             int x = pos.getX() - center.getX();
             int z = pos.getZ() - center.getZ();
             if (Math.abs(x) > IslandShape.MAX_RADIUS || Math.abs(z) > IslandShape.MAX_RADIUS) continue;
@@ -225,14 +254,13 @@ final class IslandData extends SavedData {
         }
     }
 
-    @Override
-    public CompoundTag save(CompoundTag root) {
+    CompoundTag save(CompoundTag root) {
         var records = new ListTag();
         for (Island island : islands.values()) {
             var tag = new CompoundTag();
             tag.putString("dimension", island.address.dimension().toString());
             tag.putLong("center", island.address.core().asLong());
-            tag.putUUID("id", island.id);
+            tag.store("id", UUIDUtil.CODEC, island.id);
             tag.putInt("level", island.level);
             tag.putString("shapeLayout", island.layout.name());
             tag.putBoolean("linked", island.linked);
@@ -247,7 +275,7 @@ final class IslandData extends SavedData {
         var tokens = new ListTag();
         vaults.forEach((id, vault) -> {
             CompoundTag tag = vault.save();
-            tag.putUUID("id", id);
+            tag.store("id", UUIDUtil.CODEC, id);
             tokens.add(tag);
         });
         root.put("vaults", tokens);
@@ -271,48 +299,48 @@ final class IslandData extends SavedData {
     }
 
     private static Layout loadLayout(CompoundTag tag, String key, String legacyKey) {
-        if (tag.contains(key, Tag.TAG_STRING)) return Layout.valueOf(tag.getString(key));
+        if (tag.getString(key).isPresent()) return Layout.valueOf(tag.getStringOr(key, ""));
         // Only 1.0.5 used the centered layout and saved an explicit legacy flag.
-        return !tag.contains(legacyKey) || tag.getBoolean(legacyKey) ? Layout.LEGACY : Layout.CENTERED;
+        return !tag.contains(legacyKey) || tag.getBooleanOr(legacyKey, false) ? Layout.LEGACY : Layout.CENTERED;
     }
 
     static IslandData load(CompoundTag root) {
         var result = new IslandData();
-        result.starterCreated = root.getBoolean("starterCreated");
-        ListTag records = root.getList("islands", Tag.TAG_COMPOUND);
+        result.starterCreated = root.getBooleanOr("starterCreated", false);
+        ListTag records = root.getListOrEmpty("islands");
         for (int i = 0; i < records.size(); i++) {
-            CompoundTag tag = records.getCompound(i);
-            var address = new Address(ResourceLocation.tryParse(tag.getString("dimension")), BlockPos.of(tag.getLong("center")));
-            var island = new Island(address, tag.getUUID("id"));
-            island.level = tag.getInt("level");
+            CompoundTag tag = records.getCompoundOrEmpty(i);
+            var address = new Address(Identifier.tryParse(tag.getStringOr("dimension", "")), BlockPos.of(tag.getLongOr("center", 0L)));
+            var island = new Island(address, tag.read("id", UUIDUtil.CODEC).orElseThrow());
+            island.level = tag.getIntOr("level", 0);
             if (island.level > 0) island.layout = loadLayout(tag, "shapeLayout", "legacyShape");
-            island.linked = tag.getBoolean("linked");
-            island.rim = BitSet.valueOf(tag.getLongArray("rim"));
-            island.dirt = tag.getInt("dirt");
-            island.bricks = tag.getInt("bricks");
-            island.xp = tag.getInt("xp");
+            island.linked = tag.getBooleanOr("linked", false);
+            island.rim = BitSet.valueOf(tag.getLongArray("rim").orElseGet(() -> new long[0]));
+            island.dirt = tag.getIntOr("dirt", 0);
+            island.bricks = tag.getIntOr("bricks", 0);
+            island.xp = tag.getIntOr("xp", 0);
             island.status = island.linked || island.level == 0 ? Status.READY : Status.DETACHED;
-            if (tag.contains("job", Tag.TAG_COMPOUND)) {
-                CompoundTag saved = tag.getCompound("job");
-                var job = new Job(island, saved.getInt("target"), loadLayout(saved, "planLayout", "legacyPlan"));
+            if (tag.getCompound("job").isPresent()) {
+                CompoundTag saved = tag.getCompoundOrEmpty("job");
+                var job = new Job(island, saved.getIntOr("target", 0), loadLayout(saved, "planLayout", "legacyPlan"));
                 job.authorized = true;
-                job.cursor = saved.getInt("cursor");
-                job.dirt = saved.getInt("dirt");
-                job.bricks = saved.getInt("bricks");
-                job.xp = saved.getInt("xp");
-                job.legacyMaterials = !saved.getBoolean("fixedMaterials");
-                job.stageAt = saved.getLong("stageAt");
-                job.reusable = BitSet.valueOf(saved.getLongArray("reusable"));
-                job.newRim = BitSet.valueOf(saved.getLongArray("newRim"));
+                job.cursor = saved.getIntOr("cursor", 0);
+                job.dirt = saved.getIntOr("dirt", 0);
+                job.bricks = saved.getIntOr("bricks", 0);
+                job.xp = saved.getIntOr("xp", 0);
+                job.legacyMaterials = !saved.getBooleanOr("fixedMaterials", false);
+                job.stageAt = saved.getLongOr("stageAt", 0L);
+                job.reusable = BitSet.valueOf(saved.getLongArray("reusable").orElseGet(() -> new long[0]));
+                job.newRim = BitSet.valueOf(saved.getLongArray("newRim").orElseGet(() -> new long[0]));
                 island.job = job;
                 island.status = Status.BUILDING;
             }
             result.islands.put(address, island);
         }
-        ListTag tokens = root.getList("vaults", Tag.TAG_COMPOUND);
+        ListTag tokens = root.getListOrEmpty("vaults");
         for (int i = 0; i < tokens.size(); i++) {
-            CompoundTag tag = tokens.getCompound(i);
-            result.vaults.put(tag.getUUID("id"), Vault.load(tag));
+            CompoundTag tag = tokens.getCompoundOrEmpty(i);
+            result.vaults.put(tag.read("id", UUIDUtil.CODEC).orElseThrow(), Vault.load(tag));
         }
         return result;
     }

@@ -22,16 +22,16 @@ final class SpawnDiagnostics {
 
     static void pulse(ServerLevel world, String status, int eligible) {
         LOGGER.info("Ambient spawn pulse world={} dimensionType={} difficulty={} time={} phase={} eligible={}/{} status={}",
-                world.dimension().location(), world.dimensionTypeId().location(), world.getDifficulty(),
-                world.getDayTime(), SkyIslandSpawning.isSlimeDay(world) ? "day" : "night",
+                world.dimension().identifier(), world.dimensionTypeRegistration().getRegisteredName(), world.getDifficulty(),
+                world.getOverworldClockTime(), SkyIslandSpawning.isSlimeDay(world) ? "day" : "night",
                 eligible, world.players().size(), status);
     }
 
     void log(ServerLevel world, ServerPlayer player, double probability) {
         LOGGER.info("Ambient spawn player={} pos={} biome={} roll={} probability={} population={} species={} columns={} positions={} "
                         + "create={} join={} births={} forgeFinalizations={} rejected={}",
-                player.getGameProfile().getName(), player.blockPosition(),
-                world.getBiome(player.blockPosition()).unwrapKey().map(key -> key.location().toString()).orElse("unregistered"),
+                player.getGameProfile().name(), player.blockPosition(),
+                world.getBiome(player.blockPosition()).unwrapKey().map(key -> key.identifier().toString()).orElse("unregistered"),
                 roll, probability, population, species, columns, positions, creationAttempts, joinAttempts, births,
                 forgeFinalizations, rejections);
     }

@@ -1,19 +1,19 @@
 package io.github.petrickfaria.skyisland;
 
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.UUID;
 import java.util.HashSet;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.List;
 import java.util.Set;
 
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Registry;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.server.level.TicketType;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.player.Player;
@@ -32,8 +32,7 @@ final class IslandConstruction {
     static final int STAGE_TICKS = 50;
 
     // Expiration releases abandoned requests if the dimension no longer ticks.
-    private static final TicketType<UUID> CONSTRUCTION = TicketType.create(
-            "skyisland_construction", Comparator.<UUID>naturalOrder(), 2500);
+    private static final Map<ChunkRequest, Set<UUID>> TICKET_OWNERS = new HashMap<>();
 
     record ChunkRequest(ServerLevel level, long position) {}
 
@@ -175,7 +174,7 @@ final class IslandConstruction {
                                     int first, Set<ChunkRequest> requests) {
         for (int i = 0; i < active.size() && budget > 0; i++) {
             IslandData.Island island = active.get(Math.floorMod(first + i, active.size()));
-            ServerLevel level = server.getLevel(ResourceKey.create(Registry.DIMENSION_REGISTRY, island.address.dimension()));
+            ServerLevel level = server.getLevel(ResourceKey.create(Registries.DIMENSION, island.address.dimension()));
             if (level == null || island.job == null || island.job.nextRetry > server.getTickCount()) continue;
             int max = Math.max(1, budget / (active.size() - i));
             budget -= island.job.preparation == null ? advance(level, data, island, max, requests)
@@ -214,7 +213,7 @@ final class IslandConstruction {
             var cell = plan.get(job.cursor);
             BlockPos pos = center.offset(cell.x(), cell.y(), cell.z());
             if (!available(world, island, pos, requests)
-                    || (job.authorized && !world.areEntitiesLoaded(ChunkPos.asLong(pos)))) {
+                    || (job.authorized && !world.areEntitiesLoaded(ChunkPos.pack(pos)))) {
                 island.status = Status.WAITING_CHUNK;
                 return attempted;
             }
@@ -258,8 +257,8 @@ final class IslandConstruction {
     private static boolean available(ServerLevel level, IslandData.Island island, BlockPos pos,
                                      Set<ChunkRequest> requests) {
         var chunks = level.getChunkSource();
-        var chunk = new ChunkPos(pos);
-        if (chunks.getChunkNow(chunk.x, chunk.z) != null) return true;
+        var chunk = ChunkPos.containing(pos);
+        if (chunks.getChunkNow(chunk.x(), chunk.z()) != null) return true;
         if (requestChunk(level, island, chunk, requests)) {
             if (island.job.ticket != null && !chunk.equals(island.job.ticket)) {
                 removeChunkRequest(level, island, island.job.ticket);
@@ -270,13 +269,24 @@ final class IslandConstruction {
     }
 
     static boolean requestChunk(ServerLevel world, IslandData.Island island, ChunkPos chunk, Set<ChunkRequest> requests) {
-        if (requests.size() >= Settings.CHUNKS.get() || !requests.add(new ChunkRequest(world, chunk.toLong()))) return false;
-        world.getChunkSource().addRegionTicket(CONSTRUCTION, chunk, 0, island.id);
+        if (requests.size() >= Settings.CHUNKS.get() || !requests.add(new ChunkRequest(world, chunk.pack()))) return false;
+        var request = new ChunkRequest(world, chunk.pack());
+        TICKET_OWNERS.computeIfAbsent(request, ignored -> new HashSet<>()).add(island.id);
+        world.getChunkSource().addTicketWithRadius(SkyIsland.CONSTRUCTION_TICKET.get(), chunk, 0);
         return true;
     }
 
     static void removeChunkRequest(ServerLevel world, IslandData.Island island, ChunkPos chunk) {
-        world.getChunkSource().removeRegionTicket(CONSTRUCTION, chunk, 0, island.id);
+        var request = new ChunkRequest(world, chunk.pack());
+        var owners = TICKET_OWNERS.get(request);
+        if (owners != null && owners.remove(island.id) && owners.isEmpty()) {
+            TICKET_OWNERS.remove(request);
+            world.getChunkSource().removeTicketWithRadius(SkyIsland.CONSTRUCTION_TICKET.get(), chunk, 0);
+        }
+    }
+
+    static void unload(ServerLevel world) {
+        TICKET_OWNERS.keySet().removeIf(request -> request.level() == world);
     }
 
     static void releaseTicket(ServerLevel world, IslandData.Island island) {

@@ -2,8 +2,17 @@
   "required": true,
   "minVersion": "0.8.5",
   "package": "io.github.petrickfaria.skyisland.mixin",
-  "compatibilityLevel": "JAVA_17",
-  "refmap": "skyisland.refmap.json",
-  "mixins": ["LevelChunkMixin", "ServerLevelMixin", "SuperflatNoSlimesMixin"],
-  "injectors": {"defaultRequire": 1}
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "LevelChunkMixin",
+    "ServerLevelMixin",
+    "SuperflatNoSlimesMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  },
+  "client": [
+    "SpriteSourcesMixin",
+    "MenuScreensMixin"
+  ]
 }

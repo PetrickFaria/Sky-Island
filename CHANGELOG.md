@@ -1,5 +1,11 @@
 # Changelog
 
+## Minecraft 26.4.1 / Sky Island 1.0.0
+
+- Primeira versão da branch `forge-26.4.1`, com Forge 68.0.1 e Java 25. A base funcional é o Sky Island 1.0.14 para Minecraft 1.19.2.
+- A Central mantém seu identificador, o armazenamento, a progressão até o Lv. 37 e a confirmação de obstáculos. Os registros, as telas e os pacotes usam as APIs do Forge 68.0.1 e do Minecraft 26.4.1.
+- O preset, o bioma, a receita, a persistência, o carregamento de chunks e os testes foram ajustados aos formatos atuais. O arquivo de dados do Sky Island 1.19.2 pode ser importado no primeiro carregamento de uma cópia do mundo.
+
 ## 1.0.14
 
 - Afogados podem nascer em água escura no bioma Sky Island a qualquer hora, inclusive no oceano abaixo da ilha inicial. A busca aquática tem frequência, alcance e limite próprios.

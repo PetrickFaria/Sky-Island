@@ -1,62 +1,56 @@
 package io.github.petrickfaria.skyisland;
 
-import java.util.List;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.QuartPos;
-import net.minecraft.core.Registry;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.TagKey;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.MobCategory;
-import net.minecraft.world.entity.MobSpawnType;
+import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.ServerLevelAccessor;
 import net.minecraft.world.level.biome.Biome;
-import net.minecraft.world.level.biome.MobSpawnSettings.SpawnerData;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraftforge.event.entity.SpawnPlacementRegisterEvent;
 import net.minecraftforge.event.entity.SpawnPlacementRegisterEvent.Operation;
-import net.minecraftforge.event.entity.living.LivingSpawnEvent;
+import net.minecraftforge.event.entity.living.MobSpawnEvent;
 import net.minecraftforge.event.level.LevelEvent;
-import net.minecraftforge.eventbus.api.Event;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.common.util.Result;
 
-@Mod.EventBusSubscriber(modid = SkyIsland.ID)
 public final class SkyIslandSpawning {
-    static final ResourceKey<Biome> BIOME = ResourceKey.create(Registry.BIOME_REGISTRY,
-            ResourceLocation.fromNamespaceAndPath(SkyIsland.ID, "sky_island"));
-    private static final TagKey<Block> SLIME_GROUND = TagKey.create(Registry.BLOCK_REGISTRY,
-            ResourceLocation.fromNamespaceAndPath(SkyIsland.ID, "slime_spawnable_on"));
+    static final ResourceKey<Biome> BIOME = ResourceKey.create(Registries.BIOME,
+            Identifier.fromNamespaceAndPath(SkyIsland.ID, "sky_island"));
+    private static final TagKey<Block> SLIME_GROUND = TagKey.create(Registries.BLOCK,
+            Identifier.fromNamespaceAndPath(SkyIsland.ID, "slime_spawnable_on"));
     // FlatLevelSource reports -63 for sea level, regardless of the preset's water layers.
     private static final int OCEAN_SURFACE = 38;
 
     private SkyIslandSpawning() {}
 
     static void registerPlacements(SpawnPlacementRegisterEvent event) {
-        event.register(EntityType.SLIME, (type, world, reason, pos, random) ->
+        event.register(EntityTypes.SLIME, (type, world, reason, pos, random) ->
                 customNaturalSpawn(world, reason, pos), Operation.OR);
-        event.register(EntityType.SLIME, (type, world, reason, pos, random) ->
+        event.register(EntityTypes.SLIME, (type, world, reason, pos, random) ->
                 !customNaturalSpawn(world, reason, pos) || slimeHabitat(world.getLevel(), pos), Operation.AND);
         // The preset is neither an ocean nor a river to Vanilla's drowned predicate.
-        event.register(EntityType.DROWNED, (type, world, reason, pos, random) ->
+        event.register(EntityTypes.DROWNED, (type, world, reason, pos, random) ->
                 customNaturalSpawn(world, reason, pos), Operation.OR);
-        event.register(EntityType.DROWNED, (type, world, reason, pos, random) ->
+        event.register(EntityTypes.DROWNED, (type, world, reason, pos, random) ->
                 !customNaturalSpawn(world, reason, pos) || SkyIslandAquaticSpawns.darkWater(world.getLevel(), pos),
                 Operation.AND);
-        event.register(EntityType.SQUID, (type, world, reason, pos, random) ->
+        event.register(EntityTypes.SQUID, (type, world, reason, pos, random) ->
                 customNaturalSpawn(world, reason, pos) && surfaceWater(world, pos), Operation.OR);
-        event.register(EntityType.SALMON, (type, world, reason, pos, random) ->
+        event.register(EntityTypes.SALMON, (type, world, reason, pos, random) ->
                 customNaturalSpawn(world, reason, pos) && surfaceWater(world, pos), Operation.OR);
     }
 
@@ -65,21 +59,26 @@ public final class SkyIslandSpawning {
     }
 
     static boolean isSkyWorld(ServerLevel world) {
-        return Level.OVERWORLD.equals(world.dimension()) && IslandEvents.FLOATING.equals(world.dimensionTypeId());
+        return Level.OVERWORLD.equals(world.dimension()) && world.dimensionTypeRegistration().is(IslandEvents.FLOATING);
     }
 
     public static boolean isSkyIslandSlime(ServerLevel world, Entity entity) {
-        if (entity.getType() != EntityType.SLIME || !isSkyWorld(world)) return false;
-        // Forge can fire the join event before a chunk becomes fully accessible.
-        // Sample loaded biome data without waiting for a chunk on the join path.
-        return world.getBiomeManager().withDifferentSource((x, y, z) -> {
-            var chunk = world.getChunkSource().getChunkNow(QuartPos.toSection(x), QuartPos.toSection(z));
-            return chunk == null ? world.getUncachedNoiseBiome(x, y, z) : chunk.getNoiseBiome(x, y, z);
-        }).getBiome(entity.blockPosition()).is(BIOME);
+        if (entity.getType() != EntityTypes.SLIME || !isSkyWorld(world)) return false;
+        // This compatibility event can precede chunk availability. The fixed generator still has a biome.
+        var chunks = world.getChunkSource();
+        var biomes = chunks.getGenerator().getBiomeSource().possibleBiomes();
+        if (biomes.size() == 1) return biomes.iterator().next().is(BIOME);
+        BlockPos pos = entity.blockPosition();
+        for (int x = (pos.getX() - 2) >> 4; x <= (pos.getX() + 2) >> 4; x++) {
+            for (int z = (pos.getZ() - 2) >> 4; z <= (pos.getZ() + 2) >> 4; z++) {
+                if (chunks.getChunkNow(x, z) == null) return false;
+            }
+        }
+        return isSkyBiome(world, pos);
     }
 
-    private static boolean customNaturalSpawn(ServerLevelAccessor world, MobSpawnType reason, BlockPos pos) {
-        return reason == MobSpawnType.NATURAL && isSkyBiome(world.getLevel(), pos);
+    private static boolean customNaturalSpawn(ServerLevelAccessor world, EntitySpawnReason reason, BlockPos pos) {
+        return reason == EntitySpawnReason.NATURAL && isSkyBiome(world.getLevel(), pos);
     }
 
     private static boolean surfaceWater(ServerLevelAccessor world, BlockPos pos) {
@@ -89,7 +88,7 @@ public final class SkyIslandSpawning {
     }
 
     static boolean isSlimeDay(ServerLevel world) {
-        return Math.floorMod(world.getDayTime(), 24000L) < 12000;
+        return Math.floorMod(world.getOverworldClockTime(), 24000L) < 12000;
     }
 
     private static boolean slimeHabitat(ServerLevel world, BlockPos pos) {
@@ -106,43 +105,38 @@ public final class SkyIslandSpawning {
         if (!world.canSeeSky(pos) || world.getHeight(Heightmap.Types.WORLD_SURFACE, pos.getX(), pos.getZ()) != pos.getY()) {
             return SpawnDiagnostics.Rejection.SKY;
         }
-        return world.noCollision(EntityType.SLIME.getAABB(pos.getX() + 0.5, pos.getY(), pos.getZ()))
+        return world.noCollision(EntityTypes.SLIME.getSpawnAABB(pos.getX() + 0.5, pos.getY(), pos.getZ()))
                 ? null : SpawnDiagnostics.Rejection.COLLISION;
     }
 
     static boolean isNightMonster(EntityType<?> type) {
-        return type == EntityType.ZOMBIE || type == EntityType.SKELETON
-                || type == EntityType.SPIDER || type == EntityType.CREEPER;
+        return type == EntityTypes.ZOMBIE || type == EntityTypes.SKELETON
+                || type == EntityTypes.SPIDER || type == EntityTypes.CREEPER;
     }
 
-    @SubscribeEvent(priority = EventPriority.LOWEST)
-    public static void filterMonsterList(LevelEvent.PotentialSpawns event) {
-        if (event.getMobCategory() != MobCategory.MONSTER || !(event.getLevel() instanceof ServerLevel world)
-                || !isSkyBiome(world, event.getPos())) return;
-        for (SpawnerData entry : List.copyOf(event.getSpawnerDataList())) {
-            event.removeSpawnerData(entry);
-        }
+    static boolean filterMonsterList(LevelEvent.PotentialSpawns event) {
+        return event.getMobCategory() == MobCategory.MONSTER && event.getLevel() instanceof ServerLevel world
+                && isSkyBiome(world, event.getPos());
     }
 
-    @SubscribeEvent(priority = EventPriority.LOWEST)
-    public static void checkSpawn(LivingSpawnEvent.CheckSpawn event) {
-        MobSpawnType reason = event.getSpawnReason();
-        if (event.isSpawner() || (reason != MobSpawnType.NATURAL && reason != MobSpawnType.PATROL
-                && reason != MobSpawnType.CHUNK_GENERATION)) return;
+    static void checkSpawn(MobSpawnEvent.PositionCheck event) {
+        EntitySpawnReason reason = event.getSpawnReason();
+        if (event.getSpawner() != null || (reason != EntitySpawnReason.NATURAL && reason != EntitySpawnReason.PATROL
+                && reason != EntitySpawnReason.CHUNK_GENERATION)) return;
         var mob = event.getEntity();
         if (mob.getType().getCategory() != MobCategory.MONSTER && !(mob instanceof Enemy)) return;
-        BlockPos pos = new BlockPos(event.getX(), event.getY(), event.getZ());
-        if (!(event.getLevel() instanceof ServerLevelAccessor access) || !isSkyBiome(access.getLevel(), pos)) return;
-        ServerLevel world = access.getLevel();
-        boolean allowed = reason == MobSpawnType.NATURAL && world.getDifficulty() != Difficulty.PEACEFUL
+        BlockPos pos = mob.blockPosition();
+        ServerLevel world = event.getLevel().getLevel();
+        if (!isSkyBiome(world, pos)) return;
+        boolean allowed = reason == EntitySpawnReason.NATURAL && world.getDifficulty() != Difficulty.PEACEFUL
                 && naturalHabitat(world, pos, mob.getType());
         if (!allowed) {
-            event.setResult(Event.Result.DENY);
+            event.setResult(Result.DENY);
         }
     }
 
     private static boolean naturalHabitat(ServerLevel world, BlockPos pos, EntityType<?> type) {
-        if (type == EntityType.DROWNED) return SkyIslandAquaticSpawns.darkWater(world, pos);
-        return isSlimeDay(world) ? type == EntityType.SLIME && slimeHabitat(world, pos) : isNightMonster(type);
+        if (type == EntityTypes.DROWNED) return SkyIslandAquaticSpawns.darkWater(world, pos);
+        return isSlimeDay(world) ? type == EntityTypes.SLIME && slimeHabitat(world, pos) : isNightMonster(type);
     }
 }

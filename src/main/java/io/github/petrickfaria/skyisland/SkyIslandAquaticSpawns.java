@@ -7,7 +7,8 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.MobSpawnType;
+import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.SpawnPlacements;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.levelgen.Heightmap;
@@ -52,11 +53,11 @@ final class SkyIslandAquaticSpawns {
                 } else {
                     BlockPos site = find(world, player, players, minimum, maximum, diagnostics);
                     if (site != null) {
-                        if (global < 0) global = world.getEntities(EntityType.DROWNED, Entity::isAlive).size();
+                        if (global < 0) global = world.getEntities(EntityTypes.DROWNED, Entity::isAlive).size();
                         if (global >= GLOBAL_LIMIT || population(world, site, LOCAL_RADIUS) >= limit) {
                             reject(diagnostics, Rejection.POPULATION);
-                        } else if (SkyIslandAmbientSpawns.insertNaturalMob(world, EntityType.DROWNED, site, 1,
-                                mob -> mob.getType() == EntityType.DROWNED, diagnostics)) {
+                        } else if (SkyIslandAmbientSpawns.insertNaturalMob(world, EntityTypes.DROWNED, site, 1,
+                                mob -> mob.getType() == EntityTypes.DROWNED, diagnostics)) {
                             global++;
                         }
                     }
@@ -67,7 +68,7 @@ final class SkyIslandAquaticSpawns {
     }
 
     private static int population(ServerLevel world, BlockPos pos, int radius) {
-        return world.getEntities(EntityType.DROWNED, new AABB(pos).inflate(radius), Entity::isAlive).size();
+        return world.getEntities(EntityTypes.DROWNED, new AABB(pos).inflate(radius), Entity::isAlive).size();
     }
 
     private static BlockPos find(ServerLevel world, ServerPlayer player, List<ServerPlayer> players, int minimum,
@@ -94,7 +95,7 @@ final class SkyIslandAquaticSpawns {
             }
             // Columns are sampled at different heights, including water far below the player.
             double vertical = Math.sqrt(verticalSquared);
-            int floor = Math.max(world.getMinBuildHeight(), (int) Math.ceil(player.getY() - vertical));
+            int floor = Math.max(world.getMinY(), (int) Math.ceil(player.getY() - vertical));
             int ceiling = Math.min(chunk.getHeight(Heightmap.Types.WORLD_SURFACE, x, z) - 1,
                     (int) Math.floor(player.getY() + vertical));
             if (ceiling < floor) continue;
@@ -132,8 +133,8 @@ final class SkyIslandAquaticSpawns {
             if (player.distanceToSqr(x, pos.getY(), z) < minimumSquared) return reject(diagnostics, Rejection.DISTANCE);
         }
         if (!SkyIslandSpawning.isSkyBiome(world, pos)) return reject(diagnostics, Rejection.BIOME);
-        if (!world.noCollision(EntityType.DROWNED.getAABB(x, pos.getY(), z))) return reject(diagnostics, Rejection.COLLISION);
-        return SpawnPlacements.checkSpawnRules(EntityType.DROWNED, world, MobSpawnType.NATURAL, pos, world.getRandom())
+        if (!world.noCollision(EntityTypes.DROWNED.getSpawnAABB(x, pos.getY(), z))) return reject(diagnostics, Rejection.COLLISION);
+        return SpawnPlacements.checkSpawnRules(EntityTypes.DROWNED, world, EntitySpawnReason.NATURAL, pos, world.getRandom())
                 || reject(diagnostics, Rejection.SPAWN_PLACEMENT);
     }
 

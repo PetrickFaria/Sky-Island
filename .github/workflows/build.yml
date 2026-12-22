@@ -1,10 +1,11 @@
-name: Build Sky Island
+name: Build Sky Island for Minecraft 26.4.1
 
 on:
   push:
-    branches: [main]
-    tags: ['v*']
+    branches: [forge-26.4.1]
+    tags: ['forge-26.4.1-v*']
   pull_request:
+    branches: [forge-26.4.1]
   workflow_dispatch:
 
 permissions:
@@ -13,13 +14,13 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '25'
       - uses: gradle/actions/setup-gradle@v4
       - name: Compile and run unit tests
         run: ./gradlew build
@@ -44,7 +45,7 @@ jobs:
           git rev-parse HEAD > COMMIT
       - uses: actions/upload-artifact@v4
         with:
-          name: Sky-Island
+          name: Sky-Island-26.4.1
           path: |
             build/libs/Sky-Island-*.jar
             build/libs/SHA256SUMS
@@ -61,7 +62,7 @@ jobs:
           if-no-files-found: warn
 
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/forge-26.4.1-v')
     needs: verify
     runs-on: ubuntu-latest
     permissions:
@@ -69,12 +70,12 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: Sky-Island
+          name: Sky-Island-26.4.1
       - name: Publish the verified JAR
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          jar="Sky-Island-${GITHUB_REF_NAME#v}.jar"
+          jar="Sky-Island-26.4.1-${GITHUB_REF_NAME#forge-26.4.1-v}.jar"
           test -f "$jar"
           test "$(cat COMMIT)" = "$GITHUB_SHA"
           sha256sum --check SHA256SUMS

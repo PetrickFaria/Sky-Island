@@ -13,10 +13,12 @@ import io.netty.buffer.Unpooled;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.gametest.framework.GameTest;
+import net.minecraftforge.gametest.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.DispenserBlock;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
@@ -24,7 +26,7 @@ import net.minecraft.world.level.block.entity.DispenserBlockEntity;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Explosion;
@@ -32,25 +34,24 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.HopperBlockEntity;
 import net.minecraft.world.level.material.PushReaction;
 import net.minecraft.world.phys.AABB;
-import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.common.capabilities.ForgeCapabilities;
 import net.minecraftforge.event.level.BlockEvent;
-import net.minecraftforge.gametest.GameTestHolder;
-import net.minecraftforge.gametest.PrefixGameTestTemplate;
+import net.minecraftforge.gametest.GameTestNamespace;
+import net.minecraftforge.gametest.GameTestDontPrefix;
 
-@GameTestHolder(SkyIsland.ID)
-@PrefixGameTestTemplate(false)
+@GameTestNamespace(SkyIsland.ID)
+@GameTestDontPrefix
 public final class IslandGameTests {
     private static final String AREA = "test_area";
 
     private IslandGameTests() {}
 
-    @GameTest(template = AREA, batch = "vanilla_spawns", timeoutTicks = 300)
+    @GameTest(structure = AREA, maxTicks = 300, environment = "superflat_slime_population", padding = 16, skyAccess = true)
     public static void superflatSlimePopulation(GameTestHelper test) {
         BiomeGameTests.compareVanillaSlimePopulation(test);
     }
 
-    @GameTest(template = AREA, timeoutTicks = 160)
+    @GameTest(structure = AREA, maxTicks = 160, environment = "storage_and_vanilla_levels", padding = 16, skyAccess = true)
     public static void storageAndVanillaLevels(GameTestHelper test) {
         ServerLevel world = test.getLevel();
         BlockPos pos = test.absolutePos(new BlockPos(29, 18, 29));
@@ -59,10 +60,10 @@ public final class IslandGameTests {
         Player player = player(test, pos);
         var menu = new IslandMenu(1, player.getInventory(), pos, entity);
         menu.setCarried(new ItemStack(Items.DIRT, 64));
-        menu.clicked(0, 0, ClickType.PICKUP, player);
+        menu.clicked(0, 0, ContainerInput.PICKUP, player);
         check(test, menu.getCarried().isEmpty() && island.dirt == 64, "manual deposit failed");
         menu.setCarried(new ItemStack(Items.COARSE_DIRT, 4));
-        menu.clicked(0, 0, ClickType.PICKUP, player);
+        menu.clicked(0, 0, ContainerInput.PICKUP, player);
         check(test, menu.getCarried().getCount() == 4 && island.dirt == 64, "invalid dirt was consumed");
         player.getInventory().setItem(9, new ItemStack(Items.STONE_BRICKS, 64));
         menu.quickMoveStack(player, 2);
@@ -100,7 +101,7 @@ public final class IslandGameTests {
         });
     }
 
-    @GameTest(template = AREA, batch = "progression", timeoutTicks = 1200)
+    @GameTest(structure = AREA, maxTicks = 1200, environment = "progressive_construction_and_edits", padding = 16, skyAccess = true)
     public static void progressiveConstructionAndEdits(GameTestHelper test) {
         ServerLevel world = test.getLevel();
         BlockPos pos = test.absolutePos(new BlockPos(30, 18, 30));
@@ -166,7 +167,7 @@ public final class IslandGameTests {
                 .thenSucceed();
     }
 
-    @GameTest(template = AREA, batch = "territory", timeoutTicks = 1000)
+    @GameTest(structure = AREA, maxTicks = 1000, environment = "concurrent_reservations_and_occupied_space", padding = 16, skyAccess = true)
     public static void concurrentReservationsAndOccupiedSpace(GameTestHelper test) {
         ServerLevel world = test.getLevel();
         IslandData data = IslandData.get(world.getServer());
@@ -214,7 +215,7 @@ public final class IslandGameTests {
                 .thenSucceed();
     }
 
-    @GameTest(template = AREA, batch = "linking", timeoutTicks = 350)
+    @GameTest(structure = AREA, maxTicks = 350, environment = "protection_and_single_use_vault", padding = 16, skyAccess = true)
     public static void protectionAndSingleUseVault(GameTestHelper test) {
         ServerLevel world = test.getLevel();
         IslandData data = IslandData.get(world.getServer());
@@ -230,10 +231,10 @@ public final class IslandGameTests {
         test.startSequence()
                 .thenWaitUntil(() -> check(test, island.level == 1, "island was not activated"))
                 .thenExecute(() -> {
-                    var protection = new BlockEvent.BreakEvent(world, pos, world.getBlockState(pos), player);
-                    check(test, MinecraftForge.EVENT_BUS.post(protection), "Forge break event was not canceled");
-                    check(test, world.getBlockState(pos).getPistonPushReaction() == PushReaction.BLOCK, "piston could move the Core");
-                    world.explode(null, pos.getX() + 0.5, pos.getY() + 1.5, pos.getZ() + 0.5, 2, Explosion.BlockInteraction.DESTROY);
+                    var protection = new BlockEvent.BreakEvent(world, pos, world.getBlockState(pos), player, net.minecraftforge.common.util.Result.DEFAULT);
+                    check(test, BlockEvent.BreakEvent.BUS.post(protection), "Forge break event was not canceled");
+                    check(test, world.getBlockState(pos).getPistonPushReaction() == PushReaction.IMMOVEABLE, "piston could move the Core");
+                    world.explode(null, pos.getX() + 0.5, pos.getY() + 1.5, pos.getZ() + 0.5, 2, net.minecraft.world.level.Level.ExplosionInteraction.BLOCK);
                     check(test, world.getBlockState(pos).is(SkyIsland.CORE.get()), "explosion destroyed linked Core");
                     var menu = new IslandMenu(1, player.getInventory(), pos, (IslandCoreEntity) world.getBlockEntity(pos));
                     island.dirt = 250;
@@ -242,7 +243,9 @@ public final class IslandGameTests {
                     check(test, world.destroyBlock(pos, true), "unlinked Core was not breakable");
                     var drops = world.getEntitiesOfClass(ItemEntity.class, new AABB(pos).inflate(2),
                             drop -> drop.getItem().is(SkyIsland.CORE_ITEM.get()));
-                    check(test, drops.size() == 1 && drops.get(0).getItem().getTag().hasUUID(IslandData.TOKEN),
+                    check(test, drops.size() == 1 && drops.get(0).getItem().getOrDefault(net.minecraft.core.component.DataComponents.CUSTOM_DATA,
+                            net.minecraft.world.item.component.CustomData.EMPTY).copyTag()
+                            .read(IslandData.TOKEN, net.minecraft.core.UUIDUtil.CODEC).isPresent(),
                             "incorrect number or type of stored resource drops");
                     ItemStack stored = drops.get(0).getItem().copy();
                     core(world, pos);
@@ -260,7 +263,7 @@ public final class IslandGameTests {
                 .thenSucceed();
     }
 
-    @GameTest(template = AREA, batch = "resume", timeoutTicks = 550)
+    @GameTest(structure = AREA, maxTicks = 550, environment = "pause_persist_and_resume", padding = 16, skyAccess = true)
     public static void pausePersistAndResume(GameTestHelper test) {
         ServerLevel world = test.getLevel();
         IslandData data = IslandData.get(world.getServer());
@@ -283,7 +286,7 @@ public final class IslandGameTests {
                     check(test, persisted.job.cursor == island.job.cursor && persisted.job.bricks == island.job.bricks
                             && persisted.job.dirt == island.job.dirt && persisted.job.xp == 5 && persisted.territory().diameter() == 33,
                             "resumption state was not serialized");
-                    world.getDataStorage().set("skyisland", saved);
+                    world.getDataStorage().set(IslandData.TYPE, saved);
                     world.removeBlock(stop, false);
                 })
                 .thenWaitUntil(() -> {
@@ -294,7 +297,7 @@ public final class IslandGameTests {
                 .thenSucceed();
     }
 
-    @GameTest(template = AREA, batch = "scan_mutation", timeoutTicks = 250)
+    @GameTest(structure = AREA, maxTicks = 250, environment = "late_obstruction_before_authorization_does_not_charge", padding = 16, skyAccess = true)
     public static void lateObstructionBeforeAuthorizationDoesNotCharge(GameTestHelper test) {
         ServerLevel world = test.getLevel();
         var data = IslandData.get(world.getServer());
@@ -315,7 +318,7 @@ public final class IslandGameTests {
                 .thenSucceed();
     }
 
-    @GameTest(template = AREA, batch = "preparation_time", timeoutTicks = 280)
+    @GameTest(structure = AREA, maxTicks = 280, environment = "expansion_preparation_has_minimum_and_rechecks_late_obstacles", padding = 16, skyAccess = true)
     public static void expansionPreparationHasMinimumAndRechecksLateObstacles(GameTestHelper test) {
         var world = test.getLevel();
         var data = IslandData.get(world.getServer());
@@ -355,7 +358,7 @@ public final class IslandGameTests {
                 .thenSucceed();
     }
 
-    @GameTest(template = AREA, batch = "endgame", timeoutTicks = 9000)
+    @GameTest(structure = AREA, maxTicks = 9000, environment = "saved_level33_expands_through37", padding = 16, skyAccess = true)
     public static void savedLevel33ExpandsThrough37(GameTestHelper test) {
         ServerLevel world = test.getLevel();
         IslandData original = IslandData.get(world.getServer());
@@ -375,7 +378,7 @@ public final class IslandGameTests {
         world.setBlockAndUpdate(existingChest, Blocks.CHEST.defaultBlockState());
 
         var data = IslandData.load(original.save(new net.minecraft.nbt.CompoundTag()));
-        world.getDataStorage().set("skyisland", data);
+        world.getDataStorage().set(IslandData.TYPE, data);
         var island = data.find(world, pos);
         check(test, island.level == 33 && island.linked && island.dirt == 1750
                 && island.bricks == 850 && island.xp == 5, "level-33 save lost its balance or link");
@@ -384,15 +387,15 @@ public final class IslandGameTests {
         var neededChunks = new HashSet<net.minecraft.world.level.ChunkPos>();
         for (int target = 34; target <= 37; target++) {
             for (var cell : IslandShape.plan(target)) {
-                neededChunks.add(new net.minecraft.world.level.ChunkPos(pos.offset(cell.x(), 0, cell.z())));
+                neededChunks.add(net.minecraft.world.level.ChunkPos.containing(pos.offset(cell.x(), 0, cell.z())));
             }
         }
-        var newlyForced = neededChunks.stream().filter(chunk -> world.setChunkForced(chunk.x, chunk.z, true)).toList();
-        Runnable restoreChunks = () -> newlyForced.forEach(chunk -> world.setChunkForced(chunk.x, chunk.z, false));
+        var newlyForced = neededChunks.stream().filter(chunk -> world.setChunkForced(chunk.x(), chunk.z(), true)).toList();
+        Runnable restoreChunks = () -> newlyForced.forEach(chunk -> world.setChunkForced(chunk.x(), chunk.z(), false));
         test.runAfterDelay(8900, restoreChunks);
         var sequence = test.startSequence().thenWaitUntil(() -> check(test,
-                neededChunks.stream().allMatch(chunk -> world.areEntitiesLoaded(chunk.toLong())
-                        && world.getChunkSource().getChunkNow(chunk.x, chunk.z) != null), "outer chunks loading"));
+                neededChunks.stream().allMatch(chunk -> world.areEntitiesLoaded(chunk.pack())
+                        && world.getChunkSource().getChunkNow(chunk.x(), chunk.z()) != null), "outer chunks loading"));
         for (int level = 34; level <= 37; level++) {
             int target = level;
             boolean creative = target == 36;
@@ -474,7 +477,7 @@ public final class IslandGameTests {
         }).thenSucceed();
     }
 
-    @GameTest(template = AREA, batch = "xp", timeoutTicks = 120)
+    @GameTest(structure = AREA, maxTicks = 120, environment = "atomic_experience_and_legacy_balance", padding = 16, skyAccess = true)
     public static void atomicExperienceAndLegacyBalance(GameTestHelper test) {
         ServerLevel world = test.getLevel();
         BlockPos pos = test.absolutePos(new BlockPos(30, 18, 30));
@@ -526,7 +529,7 @@ public final class IslandGameTests {
         test.succeed();
     }
 
-    @GameTest(template = AREA, batch = "supply", timeoutTicks = 160)
+    @GameTest(structure = AREA, maxTicks = 160, environment = "dynamic_material_capacity_and_remainders", padding = 16, skyAccess = true)
     public static void dynamicMaterialCapacityAndRemainders(GameTestHelper test) {
         ServerLevel world = test.getLevel();
         BlockPos pos = test.absolutePos(new BlockPos(30, 18, 30));
@@ -543,7 +546,7 @@ public final class IslandGameTests {
         check(test, automation.getSlotLimit(0) == required && menu.supply(0).remaining() == required,
                 "empty slot does not use the activation cost");
         menu.setCarried(new ItemStack(Items.DIRT, 64));
-        menu.clicked(0, 1, ClickType.PICKUP, player);
+        menu.clicked(0, 1, ContainerInput.PICKUP, player);
         menu.broadcastChanges();
         check(test, menu.getCarried().getCount() == 63 && menu.supply(0).remaining() == required - 1,
                 "right click did not transfer exactly one item");
@@ -557,7 +560,7 @@ public final class IslandGameTests {
 
         island.dirt = required - 20;
         menu.setCarried(new ItemStack(Items.DIRT, 10));
-        menu.clicked(0, 0, ClickType.PICKUP, player);
+        menu.clicked(0, 0, ContainerInput.PICKUP, player);
         var remainder = automation.insertItem(0, new ItemStack(Items.DIRT, 64), false);
         other.getInventory().setItem(9, new ItemStack(Items.DIRT, 64));
         check(test, otherMenu.quickMoveStack(other, 2).isEmpty() && other.getInventory().getItem(9).getCount() == 64,
@@ -586,7 +589,7 @@ public final class IslandGameTests {
         test.succeed();
     }
 
-    @GameTest(template = AREA, batch = "approval", timeoutTicks = 600)
+    @GameTest(structure = AREA, maxTicks = 600, environment = "expansion_button_requires_completed_site_check", padding = 16, skyAccess = true)
     public static void expansionButtonRequiresCompletedSiteCheck(GameTestHelper test) {
         ServerLevel world = test.getLevel();
         BlockPos pos = test.absolutePos(new BlockPos(30, 18, 30));
@@ -641,7 +644,7 @@ public final class IslandGameTests {
                 .thenSucceed();
     }
 
-    @GameTest(template = AREA, batch = "timing", timeoutTicks = 850)
+    @GameTest(structure = AREA, maxTicks = 850, environment = "stage_delay_and_fixed_cost", padding = 16, skyAccess = true)
     public static void stageDelayAndFixedCost(GameTestHelper test) {
         ServerLevel world = test.getLevel();
         BlockPos pos = test.absolutePos(new BlockPos(30, 18, 30));
@@ -703,7 +706,7 @@ public final class IslandGameTests {
                 .thenSucceed();
     }
 
-    @GameTest(template = AREA, batch = "obstacle_confirmation", timeoutTicks = 850)
+    @GameTest(structure = AREA, maxTicks = 850, environment = "expansion_preserves_obstacles_and_requires_current_approval", padding = 16, skyAccess = true)
     public static void expansionPreservesObstaclesAndRequiresCurrentApproval(GameTestHelper test) {
         ServerLevel world = test.getLevel();
         BlockPos pos = test.absolutePos(new BlockPos(30, 18, 30));
@@ -737,10 +740,10 @@ public final class IslandGameTests {
         var otherMenu = new IslandMenu(2, second.getInventory(), pos, blockEntity);
         var chestState = Blocks.CHEST.defaultBlockState().setValue(ChestBlock.FACING, Direction.WEST);
         var machineState = Blocks.DROPPER.defaultBlockState().setValue(DispenserBlock.FACING, Direction.WEST);
-        var stand = EntityType.ARMOR_STAND.create(world);
+        var stand = EntityTypes.ARMOR_STAND.create(world, EntitySpawnReason.COMMAND);
         stand.setNoGravity(true);
         stand.setPos(standPos.getX() + 0.5, standPos.getY(), standPos.getZ() + 0.5);
-        var nearby = EntityType.ARMOR_STAND.create(world);
+        var nearby = EntityTypes.ARMOR_STAND.create(world, EntitySpawnReason.COMMAND);
         nearby.setNoGravity(true);
         nearby.setPos(standPos.getX() + 0.5, pos.getY() + 1, standPos.getZ() + 0.5);
         BlockPos late = pos.offset(19, -6, 1);
@@ -774,14 +777,16 @@ public final class IslandGameTests {
             world.setBlock(machinePos, machineState, 2);
             var machine = (DispenserBlockEntity) world.getBlockEntity(machinePos);
             machine.setItem(2, new ItemStack(Items.IRON_INGOT, 23));
-            machine.setCustomName(net.minecraft.network.chat.Component.literal("Workshop"));
+            machine.setComponents(net.minecraft.core.component.DataComponentMap.builder()
+                    .set(net.minecraft.core.component.DataComponents.CUSTOM_NAME,
+                            net.minecraft.network.chat.Component.literal("Workshop")).build());
             world.addFreshEntity(stand);
             world.addFreshEntity(nearby);
             check(test, otherMenu.clickMenuButton(second, IslandMenu.EXPAND), "multiplayer confirmation did not open");
             var multiple = otherMenu.expansionPreview(island);
             check(test, multiple.level() == 1 && multiple.target() == 2 && multiple.occupied() == 7
                             && multiple.rows().contains(new ExpansionObstacles.Row(Blocks.OAK_PLANKS.getDescriptionId(), false, 2))
-                            && multiple.rows().contains(new ExpansionObstacles.Row(EntityType.ARMOR_STAND.getDescriptionId(), true, 1)),
+                            && multiple.rows().contains(new ExpansionObstacles.Row(EntityTypes.ARMOR_STAND.getDescriptionId(), true, 1)),
                     "grouped obstacle report did not match the construction path: " + multiple);
             var bytes = new FriendlyByteBuf(Unpooled.buffer());
             try {
@@ -851,7 +856,7 @@ public final class IslandGameTests {
                 }).thenSucceed();
     }
 
-    @GameTest(template = AREA, batch = "creative", timeoutTicks = 1600)
+    @GameTest(structure = AREA, maxTicks = 1600, environment = "creative_expansion_checks_current_mode_and_preserves_deposits", padding = 16, skyAccess = true)
     public static void creativeExpansionChecksCurrentModeAndPreservesDeposits(GameTestHelper test) {
         ServerLevel world = test.getLevel();
         BlockPos pos = test.absolutePos(new BlockPos(30, 18, 30));
@@ -935,7 +940,7 @@ public final class IslandGameTests {
                 }).thenSucceed();
     }
 
-    @GameTest(template = AREA, batch = "legacy_footprint", timeoutTicks = 1600)
+    @GameTest(structure = AREA, maxTicks = 1600, environment = "migrated_islands_preserve_original_bounds_and_expand_from_their_actual_edges", padding = 16, skyAccess = true)
     public static void migratedIslandsPreserveOriginalBoundsAndExpandFromTheirActualEdges(GameTestHelper test) {
         ServerLevel world = test.getLevel();
         var data = IslandData.get(world.getServer());
@@ -958,14 +963,14 @@ public final class IslandGameTests {
         aboveCap.dirt = 3401;
         aboveCap.xp = 70;
         var disk = data.save(new net.minecraft.nbt.CompoundTag());
-        for (var entry : disk.getList("islands", net.minecraft.nbt.Tag.TAG_COMPOUND)) {
+        for (var entry : disk.getListOrEmpty("islands")) {
             var record = (net.minecraft.nbt.CompoundTag) entry;
-            if (record.getUUID("id").equals(aboveCap.id)) {
+            if (record.read("id", net.minecraft.core.UUIDUtil.CODEC).orElseThrow().equals(aboveCap.id)) {
                 record.remove("shapeLayout");
             }
         }
         var migrated = IslandData.load(disk);
-        world.getDataStorage().set("skyisland", migrated);
+        world.getDataStorage().set(IslandData.TYPE, migrated);
         var island = migrated.find(world, pos);
         var preserved = migrated.find(world, aboveCap.address.core());
         IslandConstruction.prepare(world, migrated, preserved, true);
@@ -1043,10 +1048,7 @@ public final class IslandGameTests {
     }
 
     private static Player player(GameTestHelper test, BlockPos pos) {
-        Player player = new Player(test.getLevel(), pos, 0, new GameProfile(UUID.randomUUID(), "IslandTest"), null) {
-            @Override public boolean isSpectator() { return false; }
-            @Override public boolean isCreative() { return getAbilities().instabuild; }
-        };
+        Player player = test.makeMockPlayer(net.minecraft.world.level.GameType.SURVIVAL);
         player.setPos(pos.getX() + 0.5, pos.getY() + 1, pos.getZ() + 0.5);
         return player;
     }
