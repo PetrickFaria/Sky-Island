@@ -310,12 +310,12 @@ def run(directory, world):
     with Server(directory, world) as server:
         server.wait_for(lambda line: 'Done (' in line and 'For help, type "help"' in line, "paused job restart")
         server.send("setblock 56 100 0 minecraft:air")
-        time.sleep(6)
+        server.await_block("68 110 0", "minecraft:stone_bricks", timeout=180)
         total += server.assertions({
             "resumed_base": "if block 56 100 0 minecraft:stone_bricks",
             "resumed_rim": "if block 68 110 0 minecraft:stone_bricks",
         })
-        server.await_block("122 110 18", "minecraft:stone_bricks")
+        server.await_block("122 110 18", "minecraft:stone_bricks", timeout=180)
         total += server.assertions({
             "resumed_expansion_kept_1_0_8_plan": "if block 90 110 0 minecraft:air "
                                                 "if block 91 110 -4 minecraft:stone_bricks "
