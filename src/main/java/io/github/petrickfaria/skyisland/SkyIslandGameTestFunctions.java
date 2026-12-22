@@ -14,7 +14,7 @@ public final class SkyIslandGameTestFunctions {
     public static void register(RegisterEvent event) {
         event.register(Registries.TEST_FUNCTION, registry -> {
             for (Class<?> suite : new Class<?>[] {IslandGameTests.class, BiomeGameTests.class}) {
-                ForgeGameTestHooks.gatherTests(suite, null).forEach((id, test) -> registry.register(id, test.function()));
+                ForgeGameTestHooks.gatherTests(suite, null).forEach((id, test) -> registry.register(id, test.consumer()));
             }
         });
     }
