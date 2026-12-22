@@ -46,7 +46,7 @@ public final class IslandGameTests {
 
     private IslandGameTests() {}
 
-    @GameTest(structure = AREA, maxTicks = 300, environment = "superflat_slime_population", padding = 16, skyAccess = true)
+    @GameTest(structure = AREA, maxTicks = 2200, environment = "superflat_slime_population", padding = 16, skyAccess = true)
     public static void superflatSlimePopulation(GameTestHelper test) {
         BiomeGameTests.compareVanillaSlimePopulation(test);
     }

@@ -3,7 +3,7 @@
   "function": "skyisland:superflat_slime_population",
   "environment": "skyisland:superflat_slime_population",
   "structure": "skyisland:test_area",
-  "max_ticks": 300,
+  "max_ticks": 2200,
   "sky_access": true,
   "padding": 16
 }

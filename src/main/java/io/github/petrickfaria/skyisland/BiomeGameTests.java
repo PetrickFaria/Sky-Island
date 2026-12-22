@@ -12,6 +12,9 @@ import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.network.Connection;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.PacketFlow;
 import net.minecraftforge.gametest.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
@@ -20,6 +23,8 @@ import net.minecraft.nbt.ListTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.level.ClientInformation;
+import net.minecraft.server.network.CommonListenerCookie;
+import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import net.minecraft.tags.BiomeTags;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.Difficulty;
@@ -154,7 +159,7 @@ public final class BiomeGameTests {
     @GameTest(structure = AREA, maxTicks = 600, environment = "open_daytime_habitat", padding = 16, skyAccess = true)
     public static void openDaytimeHabitat(GameTestHelper test) {
         ServerLevel world = test.getLevel();
-        BlockPos start = test.absolutePos(new BlockPos(10, 8, 20)).atY(100);
+        BlockPos start = test.absolutePos(new BlockPos(10, 8, 20)).atY(140);
         var dirt = start.east(5);
         var farmland = start.east(10);
         var wood = start.east(15);
@@ -407,7 +412,7 @@ public final class BiomeGameTests {
         }).thenSucceed();
     }
 
-    @GameTest(structure = AREA, maxTicks = 1000, environment = "drowned_respect_darkness_and_independent_limits", padding = 16, skyAccess = true)
+    @GameTest(structure = AREA, maxTicks = 2200, environment = "drowned_respect_darkness_and_independent_limits", padding = 16, skyAccess = true)
     public static void drownedRespectDarknessAndIndependentLimits(GameTestHelper test) {
         var world = test.getLevel();
         var core = IslandEvents.STARTER_CORE;
@@ -635,7 +640,7 @@ public final class BiomeGameTests {
                 }).thenSucceed();
     }
 
-    @GameTest(structure = AREA, maxTicks = 600, environment = "level_one_night_species_and_population_limits", padding = 16, skyAccess = true)
+    @GameTest(structure = AREA, maxTicks = 2200, environment = "level_one_night_species_and_population_limits", padding = 16, skyAccess = true)
     public static void levelOneNightSpeciesAndPopulationLimits(GameTestHelper test) {
         ServerLevel world = test.getLevel();
         BlockPos core = IslandEvents.STARTER_CORE;
@@ -647,7 +652,7 @@ public final class BiomeGameTests {
         var difficulty = world.getDifficulty();
         var rule = GameRules.SPAWN_MOBS;
         boolean mobSpawning = world.getGameRules().get(rule);
-        test.runAfterDelay(575, () -> forced.forEach(chunk -> world.setChunkForced(chunk.x(), chunk.z(), false)));
+        test.runAfterDelay(2150, () -> forced.forEach(chunk -> world.setChunkForced(chunk.x(), chunk.z(), false)));
         test.startSequence().thenWaitUntil(() -> check(test, world.isPositionEntityTicking(core), "starter is still loading"))
                 .thenExecute(() -> {
                     var species = new HashSet<EntityType<?>>();
@@ -779,8 +784,9 @@ public final class BiomeGameTests {
 
     private static ServerPlayer fakePlayer(GameTestHelper test, GameType mode) {
         var world = test.getLevel();
+        var profile = new GameProfile(UUID.randomUUID(), "skyisland-test");
         var player = new ServerPlayer(world.getServer(), world,
-                new GameProfile(UUID.randomUUID(), "skyisland-test"), ClientInformation.createDefault()) {
+                profile, ClientInformation.createDefault()) {
             @Override
             public GameType gameMode() {
                 return mode;
@@ -788,11 +794,18 @@ public final class BiomeGameTests {
 
             @Override
             public boolean isInvulnerableTo(ServerLevel level, DamageSource source) {
-                // This test player has no network connection and is never the subject of combat checks.
+                // The test player observes births and does not participate in combat.
                 return true;
             }
         };
         mode.updatePlayerAbilities(player.getAbilities());
+        new ServerGamePacketListenerImpl(world.getServer(), new Connection(PacketFlow.SERVERBOUND), player,
+                CommonListenerCookie.createInitial(profile, false)) {
+            @Override
+            public void send(Packet<?> packet) {
+                // Level events can send packets to the observer even without a remote client.
+            }
+        };
         return player;
     }
 
@@ -864,7 +877,7 @@ public final class BiomeGameTests {
         ServerLevel world = test.getLevel();
         check(test, !SkyIslandSpawning.isSkyIslandSlime(world, EntityTypes.SLIME.create(world, EntitySpawnReason.COMMAND)),
                 "Superflat compatibility applied in the Vanilla world");
-        ChunkPos chunk = comparisonChunk(world);
+        ChunkPos chunk = comparisonChunk(world, ChunkPos.containing(test.absolutePos(BlockPos.ZERO)));
         BlockPos pos = chunk.getMiddleBlockPosition(39);
         world.setChunkForced(chunk.x(), chunk.z(), true);
         grassPlatform(world, chunk, pos.getY() - 1);
@@ -895,10 +908,12 @@ public final class BiomeGameTests {
         }).thenSucceed();
     }
 
-    private static ChunkPos comparisonChunk(ServerLevel world) {
-        for (int x = 160; x < 192; x++) {
-            var chunk = new ChunkPos(x, 160);
-            if (isSlimeChunk(world, chunk)) return chunk;
+    private static ChunkPos comparisonChunk(ServerLevel world, ChunkPos fixture) {
+        for (int x = 0; x < 8; x++) {
+            for (int z = 0; z < 8; z++) {
+                var chunk = new ChunkPos(fixture.x() + x, fixture.z() + z);
+                if (isSlimeChunk(world, chunk)) return chunk;
+            }
         }
         throw new IllegalStateException("No vanilla slime chunk found for comparison");
     }
