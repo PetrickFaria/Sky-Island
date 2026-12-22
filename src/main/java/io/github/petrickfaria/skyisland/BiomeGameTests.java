@@ -156,7 +156,7 @@ public final class BiomeGameTests {
         test.succeed();
     }
 
-    @GameTest(structure = AREA, maxTicks = 600, environment = "open_daytime_habitat", padding = 16, skyAccess = true)
+    @GameTest(structure = AREA, maxTicks = 2600, environment = "open_daytime_habitat", padding = 16, skyAccess = true)
     public static void openDaytimeHabitat(GameTestHelper test) {
         ServerLevel world = test.getLevel();
         BlockPos start = test.absolutePos(new BlockPos(10, 8, 20)).atY(140);
@@ -173,22 +173,24 @@ public final class BiomeGameTests {
             }
         }
         Runnable restoreChunks = () -> forced.forEach(chunk -> world.setChunkForced(chunk.x(), chunk.z(), false));
-        test.runAfterDelay(590, restoreChunks);
-        world.setBlockAndUpdate(start.below(), Blocks.GRASS_BLOCK.defaultBlockState());
-        world.setBlockAndUpdate(dirt.below(), Blocks.DIRT.defaultBlockState());
-        world.setBlockAndUpdate(farmland.below(), Blocks.FARMLAND.defaultBlockState());
-        world.setBlockAndUpdate(farmland, Blocks.WHEAT.defaultBlockState().setValue(CropBlock.AGE, 7));
-        world.setBlockAndUpdate(wood.below(), Blocks.OAK_PLANKS.defaultBlockState());
-        world.setBlockAndUpdate(roof.below(), Blocks.GRASS_BLOCK.defaultBlockState());
-        // A glass roof transmits skylight and still obstructs open-sky spawns.
-        world.setBlockAndUpdate(roof.above(3), Blocks.GLASS.defaultBlockState());
-        world.setBlockAndUpdate(lit.below(), Blocks.GRASS_BLOCK.defaultBlockState());
-        world.setBlockAndUpdate(lit.east(), Blocks.GLOWSTONE.defaultBlockState());
-        world.setBlockAndUpdate(obstructed.below(), Blocks.GRASS_BLOCK.defaultBlockState());
-        world.setBlockAndUpdate(obstructed.east(), Blocks.STONE.defaultBlockState());
-        test.succeedWhen(() -> {
-            check(test, world.getBrightness(LightLayer.BLOCK, lit) > 0, "light engine has not updated");
+        test.runAfterDelay(2550, restoreChunks);
+        test.startSequence().thenWaitUntil(() -> requireActiveChunks(test, forced)).thenExecute(() -> {
+            world.setBlockAndUpdate(start.below(), Blocks.GRASS_BLOCK.defaultBlockState());
+            world.setBlockAndUpdate(dirt.below(), Blocks.DIRT.defaultBlockState());
+            world.setBlockAndUpdate(farmland.below(), Blocks.FARMLAND.defaultBlockState());
+            world.setBlockAndUpdate(farmland, Blocks.WHEAT.defaultBlockState().setValue(CropBlock.AGE, 7));
+            world.setBlockAndUpdate(wood.below(), Blocks.OAK_PLANKS.defaultBlockState());
+            world.setBlockAndUpdate(roof.below(), Blocks.GRASS_BLOCK.defaultBlockState());
+            // A glass roof transmits skylight and still obstructs open-sky spawns.
+            world.setBlockAndUpdate(roof.above(3), Blocks.GLASS.defaultBlockState());
+            world.setBlockAndUpdate(lit.below(), Blocks.GRASS_BLOCK.defaultBlockState());
+            world.setBlockAndUpdate(lit.east(), Blocks.GLOWSTONE.defaultBlockState());
+            world.setBlockAndUpdate(obstructed.below(), Blocks.GRASS_BLOCK.defaultBlockState());
+            world.setBlockAndUpdate(obstructed.east(), Blocks.STONE.defaultBlockState());
+        }).thenWaitUntil(() -> {
+            check(test, world.getBrightness(LightLayer.BLOCK, lit) > 0, "fixture lamp is not lit");
             check(test, world.getBrightness(LightLayer.SKY, start) == 15, "daytime fixture lacks full skylight");
+        }).thenExecute(() -> {
             long originalTime = world.getOverworldClockTime();
             try {
                 setTime(world, DAY);
@@ -213,7 +215,7 @@ public final class BiomeGameTests {
                 setTime(world, originalTime);
             }
             restoreChunks.run();
-        });
+        }).thenSucceed();
     }
 
     @GameTest(structure = AREA, maxTicks = 1000, environment = "natural_slimes_near_each_island_core", padding = 16, skyAccess = true)
@@ -579,30 +581,17 @@ public final class BiomeGameTests {
                 }).thenSucceed();
     }
 
-    @GameTest(structure = AREA, maxTicks = 750, environment = "dark_artificial_floor_can_spawn_night_monsters_until_lit", padding = 16, skyAccess = true)
+    @GameTest(structure = AREA, maxTicks = 2600, environment = "dark_artificial_floor_can_spawn_night_monsters_until_lit", padding = 16, skyAccess = true)
     public static void darkArtificialFloorCanSpawnNightMonstersUntilLit(GameTestHelper test) {
         ServerLevel world = test.getLevel();
-        BlockPos playerPos = new BlockPos(2600, 110, 2600);
+        BlockPos playerPos = test.absolutePos(new BlockPos(14, 0, 28)).atY(116);
         BlockPos room = playerPos.east(19);
         var player = fakePlayer(test);
         player.setPos(playerPos.getX() + 0.5, playerPos.getY(), playerPos.getZ() + 0.5);
         var forced = new LinkedHashSet<ChunkPos>();
-        for (int cx = 161; cx <= 164; cx++) {
-            for (int cz = 161; cz <= 163; cz++) {
-                world.setChunkForced(cx, cz, true);
-                forced.add(new ChunkPos(cx, cz));
-            }
-        }
-        var wood = Blocks.OAK_PLANKS.defaultBlockState();
-        for (int x = -5; x <= 5; x++) {
-            for (int z = -6; z <= 6; z++) {
-                BlockPos floor = room.offset(x, -1, z);
-                world.setBlockAndUpdate(floor, wood);
-                world.setBlockAndUpdate(floor.above(5), wood);
-                world.setBlockAndUpdate(floor.above(6), Blocks.MOSS_CARPET.defaultBlockState());
-                if (Math.abs(x) == 5 || Math.abs(z) == 6) {
-                    for (int y = 1; y <= 4; y++) world.setBlockAndUpdate(floor.above(y), wood);
-                }
+        for (int cx = (playerPos.getX() - 16) >> 4; cx <= ((room.getX() + 16) >> 4); cx++) {
+            for (int cz = (room.getZ() - 16) >> 4; cz <= ((room.getZ() + 16) >> 4); cz++) {
+                if (world.setChunkForced(cx, cz, true)) forced.add(new ChunkPos(cx, cz));
             }
         }
         var bounds = AABB.encapsulatingFullBlocks(room.offset(-4, 0, -5), room.offset(4, 3, 5));
@@ -613,10 +602,22 @@ public final class BiomeGameTests {
             setTime(world, originalTime);
             forced.forEach(chunk -> world.setChunkForced(chunk.x(), chunk.z(), false));
         };
-        test.runAfterDelay(700, cleanup);
-        test.startSequence().thenWaitUntil(() -> {
-            check(test, world.isPositionEntityTicking(room) && world.getBrightness(LightLayer.SKY, room) == 0,
-                    "dark room not ready");
+        test.runAfterDelay(2550, cleanup);
+        test.startSequence().thenWaitUntil(() -> requireActiveChunks(test, forced)).thenExecute(() -> {
+            var wood = Blocks.OAK_PLANKS.defaultBlockState();
+            for (int x = -5; x <= 5; x++) {
+                for (int z = -6; z <= 6; z++) {
+                    BlockPos floor = room.offset(x, -1, z);
+                    world.setBlockAndUpdate(floor, wood);
+                    world.setBlockAndUpdate(floor.above(5), wood);
+                    world.setBlockAndUpdate(floor.above(6), Blocks.MOSS_CARPET.defaultBlockState());
+                    if (Math.abs(x) == 5 || Math.abs(z) == 6) {
+                        for (int y = 1; y <= 4; y++) world.setBlockAndUpdate(floor.above(y), wood);
+                    }
+                }
+            }
+        }).thenWaitUntil(() -> {
+            check(test, world.getBrightness(LightLayer.SKY, room) == 0, "the roof does not block skylight yet");
         }).thenExecute(() -> {
             world.players().add(player);
             setTime(world, NIGHT);
@@ -814,6 +815,13 @@ public final class BiomeGameTests {
         return "forced=" + world.getForceLoadedChunks().contains(chunk.pack())
                 + ", ready=" + world.areEntitiesActuallyLoadedAndTicking(chunk)
                 + ", loaded=" + world.areEntitiesLoaded(chunk.pack());
+    }
+
+    private static void requireActiveChunks(GameTestHelper test, Set<ChunkPos> chunks) {
+        var world = test.getLevel();
+        for (var chunk : chunks) {
+            check(test, world.areEntitiesActuallyLoadedAndTicking(chunk), "fixture chunk is still loading: " + chunk);
+        }
     }
 
     private static void setTime(ServerLevel world, long ticks) {

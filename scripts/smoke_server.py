@@ -143,7 +143,7 @@ class Server:
         try:
             if self.process.poll() is None:
                 self.send("stop")
-                self.process.wait(timeout=45)
+                self.process.wait(timeout=180)
         finally:
             if self.process.poll() is None:
                 self.process.terminate()
@@ -247,6 +247,7 @@ def run(directory, world):
         }
         # /forceload registers the target chunks for subsequent commands.
         server.send("forceload add -40 -40 40 40")
+        server.send("forceload add 56 0 133 0")
         server.send("execute in minecraft:the_nether run forceload add 0 0")
         server.send("execute in minecraft:the_end run forceload add 0 0")
         server.send("say SKY_WAIT_CHUNKS")
@@ -260,6 +261,10 @@ def run(directory, world):
         server.send("setblock 112 110 0 skyisland:island_core[locked=true]")
         server.send("setblock 133 110 0 minecraft:glass")
         server.send('setblock 132 108 1 minecraft:chest[facing=west]{Items:[{Slot:4b,id:"minecraft:diamond",count:11}]}')
+        total += server.assertions({
+            "obstacle_fixture_ready": "if block 56 100 0 minecraft:chest if block 133 110 0 minecraft:glass "
+                                      'if data block 132 108 1 Items[{Slot:4b,id:"minecraft:diamond",count:11}]',
+        })
         server.send("save-all flush")
         server.wait_for(lambda line: "Saved the game" in line, "world save")
     level = read_nbt(directory / world / "level.dat")["Data"]
