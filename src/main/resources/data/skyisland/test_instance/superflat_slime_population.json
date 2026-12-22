@@ -1,0 +1,9 @@
+{
+  "type": "minecraft:function",
+  "function": "skyisland:superflat_slime_population",
+  "environment": "skyisland:superflat_slime_population",
+  "structure": "skyisland:test_area",
+  "max_ticks": 300,
+  "sky_access": true,
+  "padding": 16
+}

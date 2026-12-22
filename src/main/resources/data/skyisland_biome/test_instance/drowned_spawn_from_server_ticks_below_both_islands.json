@@ -1,0 +1,9 @@
+{
+  "type": "minecraft:function",
+  "function": "skyisland_biome:drowned_spawn_from_server_ticks_below_both_islands",
+  "environment": "skyisland_biome:drowned_spawn_from_server_ticks_below_both_islands",
+  "structure": "skyisland_biome:test_area",
+  "max_ticks": 7000,
+  "sky_access": true,
+  "padding": 16
+}

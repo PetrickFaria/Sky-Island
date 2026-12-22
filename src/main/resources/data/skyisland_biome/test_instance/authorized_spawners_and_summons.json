@@ -1,0 +1,9 @@
+{
+  "type": "minecraft:function",
+  "function": "skyisland_biome:authorized_spawners_and_summons",
+  "environment": "skyisland_biome:authorized_spawners_and_summons",
+  "structure": "skyisland_biome:test_area",
+  "max_ticks": 150,
+  "sky_access": true,
+  "padding": 16
+}

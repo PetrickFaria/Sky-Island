@@ -1,0 +1,9 @@
+{
+  "type": "minecraft:function",
+  "function": "skyisland_biome:level_one_night_species_and_population_limits",
+  "environment": "skyisland_biome:level_one_night_species_and_population_limits",
+  "structure": "skyisland_biome:test_area",
+  "max_ticks": 600,
+  "sky_access": true,
+  "padding": 16
+}

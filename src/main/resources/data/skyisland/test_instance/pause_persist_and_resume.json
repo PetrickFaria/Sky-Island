@@ -1,0 +1,9 @@
+{
+  "type": "minecraft:function",
+  "function": "skyisland:pause_persist_and_resume",
+  "environment": "skyisland:pause_persist_and_resume",
+  "structure": "skyisland:test_area",
+  "max_ticks": 550,
+  "sky_access": true,
+  "padding": 16
+}

@@ -1,0 +1,9 @@
+{
+  "type": "minecraft:function",
+  "function": "skyisland_biome:drowned_respect_darkness_and_independent_limits",
+  "environment": "skyisland_biome:drowned_respect_darkness_and_independent_limits",
+  "structure": "skyisland_biome:test_area",
+  "max_ticks": 1000,
+  "sky_access": true,
+  "padding": 16
+}

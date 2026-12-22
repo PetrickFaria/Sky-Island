@@ -1,0 +1,9 @@
+{
+  "type": "minecraft:function",
+  "function": "skyisland_biome:biome_colors_and_dimensions",
+  "environment": "skyisland_biome:biome_colors_and_dimensions",
+  "structure": "skyisland_biome:test_area",
+  "max_ticks": 100,
+  "sky_access": true,
+  "padding": 16
+}

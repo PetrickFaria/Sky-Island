@@ -1,0 +1,9 @@
+{
+  "type": "minecraft:function",
+  "function": "skyisland:concurrent_reservations_and_occupied_space",
+  "environment": "skyisland:concurrent_reservations_and_occupied_space",
+  "structure": "skyisland:test_area",
+  "max_ticks": 1000,
+  "sky_access": true,
+  "padding": 16
+}

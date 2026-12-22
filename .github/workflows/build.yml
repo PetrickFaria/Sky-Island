@@ -25,6 +25,7 @@ jobs:
             25
       - uses: gradle/actions/setup-gradle@v4
       - name: Compile and run unit tests
+        id: compile
         run: ./gradlew build
       - name: Run Forge GameTests
         shell: bash
@@ -34,6 +35,7 @@ jobs:
           ./gradlew runGameTestServer 2>&1 | tee run/gameTestServer/ci.log
           grep -Eq 'All [1-9][0-9]* required tests passed' run/gameTestServer/ci.log
       - name: Run Sky Island biome GameTests
+        if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
         shell: bash
         run: |
           set -o pipefail

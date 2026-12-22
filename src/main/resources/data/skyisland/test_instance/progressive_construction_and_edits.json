@@ -1,0 +1,9 @@
+{
+  "type": "minecraft:function",
+  "function": "skyisland:progressive_construction_and_edits",
+  "environment": "skyisland:progressive_construction_and_edits",
+  "structure": "skyisland:test_area",
+  "max_ticks": 1200,
+  "sky_access": true,
+  "padding": 16
+}

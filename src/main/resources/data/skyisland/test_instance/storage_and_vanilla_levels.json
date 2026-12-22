@@ -1,0 +1,9 @@
+{
+  "type": "minecraft:function",
+  "function": "skyisland:storage_and_vanilla_levels",
+  "environment": "skyisland:storage_and_vanilla_levels",
+  "structure": "skyisland:test_area",
+  "max_ticks": 160,
+  "sky_access": true,
+  "padding": 16
+}

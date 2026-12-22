@@ -1,0 +1,9 @@
+{
+  "type": "minecraft:function",
+  "function": "skyisland:stage_delay_and_fixed_cost",
+  "environment": "skyisland:stage_delay_and_fixed_cost",
+  "structure": "skyisland:test_area",
+  "max_ticks": 850,
+  "sky_access": true,
+  "padding": 16
+}

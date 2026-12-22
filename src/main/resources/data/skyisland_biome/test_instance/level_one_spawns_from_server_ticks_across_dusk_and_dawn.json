@@ -1,0 +1,9 @@
+{
+  "type": "minecraft:function",
+  "function": "skyisland_biome:level_one_spawns_from_server_ticks_across_dusk_and_dawn",
+  "environment": "skyisland_biome:level_one_spawns_from_server_ticks_across_dusk_and_dawn",
+  "structure": "skyisland_biome:test_area",
+  "max_ticks": 2600,
+  "sky_access": true,
+  "padding": 16
+}

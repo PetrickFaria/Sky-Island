@@ -1,0 +1,9 @@
+{
+  "type": "minecraft:function",
+  "function": "skyisland_biome:open_daytime_habitat",
+  "environment": "skyisland_biome:open_daytime_habitat",
+  "structure": "skyisland_biome:test_area",
+  "max_ticks": 600,
+  "sky_access": true,
+  "padding": 16
+}

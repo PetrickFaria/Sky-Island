@@ -69,8 +69,8 @@ processResources {
 
 jar {
     archiveBaseName = 'Sky-Island-26.4.1'
-    exclude '**/IslandGameTests*.class', '**/BiomeGameTests*.class', '**/BiomeGameTestServerMixin.class', 'skyisland.gametest.mixins.json',
-            'data/*/structure/test_area.nbt', 'data/*/test_environment/**'
+    exclude '**/IslandGameTests*.class', '**/BiomeGameTests*.class', '**/BiomeGameTestServerMixin.class', '**/SkyIslandGameTestFunctions.class', 'skyisland.gametest.mixins.json',
+            'data/*/structure/test_area.nbt', 'data/*/test_environment/**', 'data/*/test_instance/**'
     manifest.attributes('Implementation-Version': project.version, 'MixinConfigs': 'skyisland.mixins.json')
     preserveFileTimestamps = false
     reproducibleFileOrder = true

@@ -1,0 +1,9 @@
+{
+  "type": "minecraft:function",
+  "function": "skyisland_biome:natural_slimes_near_each_island_core",
+  "environment": "skyisland_biome:natural_slimes_near_each_island_core",
+  "structure": "skyisland_biome:test_area",
+  "max_ticks": 1000,
+  "sky_access": true,
+  "padding": 16
+}
