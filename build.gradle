@@ -7,6 +7,17 @@ group = 'io.github.petrickfaria'
 version = '1.0.0'
 java.toolchain.languageVersion = JavaLanguageVersion.of(25)
 
+// Forge discovers each classpath entry independently. Package the development
+// classes and resources together, including fixtures excluded from the release.
+def developmentMod = tasks.register('developmentMod', Jar) {
+    archiveBaseName = 'Sky-Island'
+    archiveClassifier = 'dev'
+    destinationDirectory = layout.buildDirectory.dir('development')
+    from sourceSets.main.output
+    manifest.attributes('Implementation-Version': project.version)
+}
+sourceSets.main.runtimeClasspath = configurations.runtimeClasspath + files(developmentMod)
+
 def biomeTests = providers.gradleProperty('skyBiomeTests').isPresent()
 def gameTestDirectory = layout.projectDirectory.dir(biomeTests ? 'run/skyBiomeTestServer' : 'run/gameTestServer')
 
