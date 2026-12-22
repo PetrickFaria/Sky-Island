@@ -79,9 +79,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          jar="Sky-Island-26.4.1-${GITHUB_REF_NAME#forge-26.4.1-v}.jar"
+          version="${GITHUB_REF_NAME#forge-26.4.1-v}"
+          jar="Sky-Island-26.4.1-$version.jar"
           test -f "$jar"
           test "$(cat COMMIT)" = "$GITHUB_SHA"
           sha256sum --check SHA256SUMS
           gh release create "$GITHUB_REF_NAME" "$jar" SHA256SUMS COMMIT \
-            --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
+            --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --latest=false \
+            --title "Sky Island $version para Minecraft 26.4.1"
