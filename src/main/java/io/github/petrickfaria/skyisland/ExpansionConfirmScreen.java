@@ -7,6 +7,7 @@ import net.minecraft.client.gui.components.MultiLineLabel;
 import net.minecraft.client.gui.components.ObjectSelectionList;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
+import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 
 final class ExpansionConfirmScreen extends Screen {
     private final IslandScreen parent;
@@ -67,7 +68,7 @@ final class ExpansionConfirmScreen extends Screen {
             minecraft.setScreen(null);
             return;
         }
-        ExpansionPackets.respond(preview, confirmed);
+        ClientPacketDistributor.sendToServer(new ExpansionPackets.Decision(preview.menuId(), preview.revision(), confirmed));
         minecraft.setScreen(parent);
     }
 

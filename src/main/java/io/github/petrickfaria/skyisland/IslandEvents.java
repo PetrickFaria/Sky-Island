@@ -9,11 +9,11 @@ import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.dimension.DimensionType;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.event.entity.EntityLeaveLevelEvent;
-import net.minecraftforge.event.level.BlockEvent;
-import net.minecraftforge.event.level.ExplosionEvent;
-import net.minecraftforge.event.level.LevelEvent;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent;
+import net.neoforged.neoforge.event.level.BlockEvent;
+import net.neoforged.neoforge.event.level.ExplosionEvent;
+import net.neoforged.neoforge.event.level.LevelEvent;
 
 final class IslandEvents {
     static final ResourceKey<DimensionType> FLOATING = ResourceKey.create(Registries.DIMENSION_TYPE,
@@ -23,9 +23,9 @@ final class IslandEvents {
 
     private IslandEvents() {}
 
-    static void tick(TickEvent.ServerTickEvent.Post event) {
-        if (event.server().overworld() != null) {
-            IslandConstruction.tick(event.server());
+    static void tick(ServerTickEvent.Post event) {
+        if (event.getServer().overworld() != null) {
+            IslandConstruction.tick(event.getServer());
         }
     }
 
@@ -35,8 +35,8 @@ final class IslandEvents {
         }
     }
 
-    public static boolean onBreak(BlockEvent.BreakEvent event) {
-        return locked(event.getState());
+    public static void onBreak(BlockEvent.BreakEvent event) {
+        if (locked(event.getState())) event.setCanceled(true);
     }
 
     public static void onExplosion(ExplosionEvent.Detonate event) {
@@ -48,9 +48,9 @@ final class IslandEvents {
         return state.is(SkyIsland.CORE.get()) && state.getValue(IslandCoreBlock.LOCKED);
     }
 
-    public static boolean createSpawn(LevelEvent.CreateSpawnPosition event) {
+    public static void createSpawn(LevelEvent.CreateSpawnPosition event) {
         if (!(event.getLevel() instanceof ServerLevel world) || !Level.OVERWORLD.equals(world.dimension())
-                || !world.dimensionTypeRegistration().is(FLOATING)) return false;
+                || !world.dimensionTypeRegistration().is(FLOATING)) return;
         IslandData data = IslandData.get(world.getServer());
         if (!data.hasStarter()) {
             IslandConstruction.generateStarter(world, data, STARTER_CORE);
@@ -58,6 +58,6 @@ final class IslandEvents {
                     world.dimension(), STARTER_SPAWN, 0, 0));
             world.getGameRules().set(GameRules.RESPAWN_RADIUS, 0, world.getServer());
         }
-        return true;
+        event.setCanceled(true);
     }
 }

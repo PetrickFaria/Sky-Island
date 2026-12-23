@@ -19,8 +19,8 @@ import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.AABB;
-import net.minecraftforge.event.ForgeEventFactory;
-import net.minecraftforge.event.TickEvent;
+import net.neoforged.neoforge.event.EventHooks;
+import net.neoforged.neoforge.event.tick.LevelTickEvent;
 
 import static io.github.petrickfaria.skyisland.SpawnDiagnostics.Rejection;
 import static io.github.petrickfaria.skyisland.SpawnDiagnostics.reject;
@@ -41,8 +41,8 @@ final class SkyIslandAmbientSpawns {
 
     private SkyIslandAmbientSpawns() {}
 
-    static void onLevelTick(TickEvent.LevelTickEvent.Post event) {
-        if (event.level() instanceof ServerLevel world
+    static void onLevelTick(LevelTickEvent.Post event) {
+        if (event.getLevel() instanceof ServerLevel world
                 && world.getGameTime() % INTERVAL == 0) {
             spawnPulse(world);
         }
@@ -133,17 +133,17 @@ final class SkyIslandAmbientSpawns {
         double x = pos.getX() + 0.5;
         double z = pos.getZ() + 0.5;
         mob.snapTo(x, pos.getY(), z, world.getRandom().nextFloat() * 360, 0);
-        if (!ForgeEventFactory.checkSpawnPosition(mob, world, reason)) {
+        if (!EventHooks.checkSpawnPosition(mob, world, reason)) {
             return reject(diagnostics, Rejection.FORGE_CHECK_SPAWN);
         }
         if (!mob.checkSpawnObstruction(world)) return reject(diagnostics, Rejection.OBSTRUCTION);
-        ForgeEventFactory.onFinalizeSpawn(mob, world, world.getCurrentDifficultyAt(pos), reason, null);
+        EventHooks.finalizeMobSpawn(mob, world, world.getCurrentDifficultyAt(pos), reason, null);
         // Finalization can enlarge a slime or add a jockey. Count passengers before adding the group.
         if (!world.noCollision(mob, mob.getBoundingBox())) return reject(diagnostics, Rejection.FINAL_COLLISION);
         if (mob.getSelfAndPassengers().filter(entity -> entity instanceof Mob passenger && countsTowardLimit.test(passenger))
                 .count() > available) return reject(diagnostics, Rejection.POPULATION);
         if (diagnostics != null) diagnostics.joinAttempts++;
-        // The passenger API can report success even if Forge canceled the root
+        // The passenger API can report success even if a NeoForge listener canceled the root
         // entity's join. Count only a root that was actually inserted.
         boolean added = mob.getPassengers().isEmpty() ? world.addFreshEntity(mob)
                 : world.tryAddFreshEntityWithPassengers(mob);

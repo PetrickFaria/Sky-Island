@@ -16,7 +16,7 @@ abstract class LevelChunkMixin {
     @Shadow public abstract net.minecraft.world.level.Level getLevel();
 
     // Vanilla stone bricks do not carry ownership. Observe an actual change even
-    // when a piston, command or mod performed it without a Forge player event.
+    // when a piston, command or mod performed it without a NeoForge player event.
     @Inject(method = "setBlockState", at = @At("RETURN"))
     private void skyisland$recordRimChange(BlockPos pos, BlockState next, int flags,
                                            CallbackInfoReturnable<BlockState> result) {

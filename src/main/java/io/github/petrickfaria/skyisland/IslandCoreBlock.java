@@ -64,8 +64,8 @@ final class IslandCoreBlock extends BaseEntityBlock {
 
     @Override
     public boolean onDestroyedByPlayer(BlockState state, Level level, BlockPos pos, Player player,
-                                       boolean willHarvest, FluidState fluid) {
-        return !state.getValue(LOCKED) && super.onDestroyedByPlayer(state, level, pos, player, willHarvest, fluid);
+                                       ItemStack toolStack, boolean willHarvest, FluidState fluid) {
+        return !state.getValue(LOCKED) && super.onDestroyedByPlayer(state, level, pos, player, toolStack, willHarvest, fluid);
     }
 
     @Override

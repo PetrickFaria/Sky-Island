@@ -17,7 +17,6 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.PacketFlow;
-import net.minecraftforge.gametest.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.DoubleTag;
@@ -57,26 +56,20 @@ import net.minecraft.world.level.levelgen.WorldgenRandom;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.common.util.Result;
-import net.minecraftforge.event.entity.living.MobSpawnEvent;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.living.MobSpawnEvent;
 import net.minecraft.world.attribute.EnvironmentAttributes;
 import net.minecraft.world.level.biome.MobSpawnSettings;
-import net.minecraftforge.event.entity.EntityJoinLevelEvent;
-import net.minecraftforge.gametest.GameTestNamespace;
-import net.minecraftforge.gametest.GameTestDontPrefix;
+import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import org.slf4j.Logger;
 
-@GameTestNamespace("skyisland_biome")
-@GameTestDontPrefix
 public final class BiomeGameTests {
-    private static final String AREA = "test_area";
     private static final int DAY = 6000;
     private static final int NIGHT = 18000;
     private static final Logger LOGGER = LogUtils.getLogger();
 
     private BiomeGameTests() {}
 
-    @GameTest(structure = AREA, environment = "biome_colors_and_dimensions", skyAccess = true)
     public static void biomeColorsAndDimensions(GameTestHelper test) {
         ServerLevel world = test.getLevel();
         var biomes = world.registryAccess().lookupOrThrow(Registries.BIOME);
@@ -114,7 +107,6 @@ public final class BiomeGameTests {
         test.succeed();
     }
 
-    @GameTest(structure = AREA, environment = "natural_hostiles_and_passive_mobs", skyAccess = true)
     public static void naturalHostilesAndPassiveMobs(GameTestHelper test) {
         ServerLevel world = test.getLevel();
         BlockPos pos = test.absolutePos(new BlockPos(22, 8, 22));
@@ -156,7 +148,6 @@ public final class BiomeGameTests {
         test.succeed();
     }
 
-    @GameTest(structure = AREA, maxTicks = 2600, environment = "open_daytime_habitat", skyAccess = true)
     public static void openDaytimeHabitat(GameTestHelper test) {
         ServerLevel world = test.getLevel();
         BlockPos start = test.absolutePos(new BlockPos(10, 8, 20)).atY(140);
@@ -218,7 +209,6 @@ public final class BiomeGameTests {
         }).thenSucceed();
     }
 
-    @GameTest(structure = AREA, maxTicks = 1000, environment = "natural_slimes_near_each_island_core", skyAccess = true)
     public static void naturalSlimesNearEachIslandCore(GameTestHelper test) {
         ServerLevel world = test.getLevel();
         BlockPos starter = IslandEvents.STARTER_CORE;
@@ -287,14 +277,14 @@ public final class BiomeGameTests {
                             spawned.clear();
                             spawned.addAll(world.getEntitiesOfClass(Mob.class,
                                     new AABB(center).inflate(SkyIslandAmbientSpawns.SEARCH_RADIUS),
-                                    mob -> mob.getType() == EntityType.SLIME && mob.getSpawnReason() == EntitySpawnReason.NATURAL));
+                                    mob -> mob.getType() == EntityType.SLIME && mob.getSpawnType() == EntitySpawnReason.NATURAL));
                             check(test, spawned.size() - before <= 2, "more than two slimes spawned in a pulse");
                         }
                         check(test, spawned.size() == SkyIslandAmbientSpawns.SLIME_LIMIT,
                                 "unexpected simultaneous slime population at level " + levels[i]);
                         for (Mob slime : spawned) {
                             double distance = slime.distanceToSqr(player);
-                            check(test, slime.getSpawnReason() == EntitySpawnReason.NATURAL && slime.getBlockY() == 100
+                            check(test, slime.getSpawnType() == EntitySpawnReason.NATURAL && slime.getBlockY() == 100
                                             && distance >= 64 && distance <= SkyIslandAmbientSpawns.SEARCH_RADIUS
                                                 * SkyIslandAmbientSpawns.SEARCH_RADIUS,
                                     "slime spawned at an incorrect position or distance at level " + levels[i]);
@@ -318,7 +308,6 @@ public final class BiomeGameTests {
 
     private record Birth(Mob mob, Vec3 position, boolean day) {}
 
-    @GameTest(structure = AREA, maxTicks = 7000, environment = "drowned_spawn_from_server_ticks_below_both_islands", skyAccess = true)
     public static void drownedSpawnFromServerTicksBelowBothIslands(GameTestHelper test) {
         var world = test.getLevel();
         var starter = IslandEvents.STARTER_CORE;
@@ -343,10 +332,9 @@ public final class BiomeGameTests {
                 naturalMonsters(world, volume).forEach(Entity::discard);
             }
         };
-        var listener = new net.minecraftforge.eventbus.api.listener.EventListener[1];
         Consumer<EntityJoinLevelEvent> observer = event -> {
             if (event.getLevel() == world && event.getEntity() instanceof Mob mob && mob.getType() == EntityType.DROWNED
-                    && mob.getSpawnReason() == EntitySpawnReason.NATURAL) {
+                    && mob.getSpawnType() == EntitySpawnReason.NATURAL) {
                 births.add(new Birth(mob, mob.position(), SkyIslandSpawning.isSlimeDay(world)));
             }
         };
@@ -354,7 +342,7 @@ public final class BiomeGameTests {
         Runnable restore = () -> {
             if (restored[0]) return;
             restored[0] = true;
-            if (listener[0] != null) EntityJoinLevelEvent.BUS.removeListener(listener[0]);
+            NeoForge.EVENT_BUS.unregister(observer);
             world.players().remove(player);
             clearNearbyMonsters.run();
             world.getGameRules().set(daylight, wasRunning, world.getServer());
@@ -378,7 +366,7 @@ public final class BiomeGameTests {
             world.getGameRules().set(daylight, false, world.getServer());
             world.getServer().setDifficulty(Difficulty.HARD, true);
             world.players().add(player);
-            listener[0] = EntityJoinLevelEvent.BUS.addListener(observer);
+            NeoForge.EVENT_BUS.addListener(observer);
         });
         for (int stage = 0; stage < 3; stage++) {
             BlockPos center = stage == 2 ? larger : starter;
@@ -414,7 +402,6 @@ public final class BiomeGameTests {
         }).thenSucceed();
     }
 
-    @GameTest(structure = AREA, maxTicks = 2200, environment = "drowned_respect_darkness_and_independent_limits", skyAccess = true)
     public static void drownedRespectDarknessAndIndependentLimits(GameTestHelper test) {
         var world = test.getLevel();
         var core = IslandEvents.STARTER_CORE;
@@ -492,7 +479,7 @@ public final class BiomeGameTests {
                 for (int pass = 0; pass < 192; pass++) SkyIslandAmbientSpawns.spawnPulse(world);
                 var population = world.getEntities(EntityType.DROWNED, water, Entity::isAlive);
                 check(test, population.size() == Settings.DROWNED_LOCAL_LIMIT.get()
-                                && population.stream().allMatch(mob -> mob.getSpawnReason() == EntitySpawnReason.NATURAL),
+                                && population.stream().allMatch(mob -> mob.getSpawnType() == EntitySpawnReason.NATURAL),
                         "terrestrial population blocked drowned or the local drowned cap was exceeded");
                 LOGGER.info("Aquatic caps verified: {} local, {} global, {} land monsters",
                         population.size(), SkyIslandAquaticSpawns.GLOBAL_LIMIT, nightPopulation.size());
@@ -519,13 +506,10 @@ public final class BiomeGameTests {
         }).thenSucceed();
     }
 
-    @GameTest(structure = AREA, maxTicks = 2600, environment = "level_one_spawns_from_server_ticks_across_dusk_and_dawn", skyAccess = true)
     public static void levelOneSpawnsFromServerTicksAcrossDuskAndDawn(GameTestHelper test) {
         levelOneSpawnsFromServerTicks(test, GameType.SURVIVAL);
     }
 
-    @GameTest(structure = AREA, maxTicks = 2600, environment = "level_one_creative_spawns",
-            skyAccess = true)
     public static void levelOneCreativeSpawnsFromServerTicks(GameTestHelper test) {
         levelOneSpawnsFromServerTicks(test, GameType.CREATIVE);
     }
@@ -539,10 +523,9 @@ public final class BiomeGameTests {
         player.setPos(feet.x, feet.y, feet.z);
         var births = new ArrayList<Birth>();
         var nearby = new AABB(core).inflate(27);
-        var listener = new net.minecraftforge.eventbus.api.listener.EventListener[1];
         Consumer<EntityJoinLevelEvent> observer = event -> {
             if (event.getLevel() == world && event.getEntity() instanceof Mob mob && nearby.contains(mob.position())
-                    && mob.getSpawnReason() == EntitySpawnReason.NATURAL && mob.getType().getCategory() == MobCategory.MONSTER) {
+                    && mob.getSpawnType() == EntitySpawnReason.NATURAL && mob.getType().getCategory() == MobCategory.MONSTER) {
                 births.add(new Birth(mob, mob.position(), SkyIslandSpawning.isSlimeDay(world)));
             }
         };
@@ -556,7 +539,7 @@ public final class BiomeGameTests {
         Runnable restore = () -> {
             if (restored[0]) return;
             restored[0] = true;
-            if (listener[0] != null) EntityJoinLevelEvent.BUS.removeListener(listener[0]);
+            NeoForge.EVENT_BUS.unregister(observer);
             world.players().remove(player);
             births.forEach(birth -> birth.mob().discard());
             world.getGameRules().set(daylight, wasRunning, world.getServer());
@@ -574,7 +557,7 @@ public final class BiomeGameTests {
                     setTime(world, DAY);
                     setSpawn(world, IslandEvents.STARTER_SPAWN, 0);
                     world.players().add(player);
-                    listener[0] = EntityJoinLevelEvent.BUS.addListener(observer);
+                    NeoForge.EVENT_BUS.addListener(observer);
                 }).thenWaitUntil(() -> check(test, !births.isEmpty(), "server ticks produced no daytime spawn"))
                 .thenExecute(() -> {
                     check(test, births.stream().allMatch(birth -> birth.day() && birth.mob().getType() == EntityType.SLIME),
@@ -602,7 +585,6 @@ public final class BiomeGameTests {
                 }).thenSucceed();
     }
 
-    @GameTest(structure = AREA, maxTicks = 2600, environment = "dark_artificial_floor_can_spawn_night_monsters_until_lit", skyAccess = true)
     public static void darkArtificialFloorCanSpawnNightMonstersUntilLit(GameTestHelper test) {
         ServerLevel world = test.getLevel();
         // Separate the room from the test grid so its structures cannot fill the local cap.
@@ -667,7 +649,6 @@ public final class BiomeGameTests {
                 }).thenSucceed();
     }
 
-    @GameTest(structure = AREA, maxTicks = 2200, environment = "level_one_night_species_and_population_limits", skyAccess = true)
     public static void levelOneNightSpeciesAndPopulationLimits(GameTestHelper test) {
         ServerLevel world = test.getLevel();
         BlockPos core = IslandEvents.STARTER_CORE;
@@ -729,7 +710,7 @@ public final class BiomeGameTests {
 
     private static List<Mob> naturalMonsters(ServerLevel world, AABB bounds) {
         return world.getEntitiesOfClass(Mob.class, bounds,
-                mob -> mob.getType().getCategory() == MobCategory.MONSTER && mob.getSpawnReason() == EntitySpawnReason.NATURAL);
+                mob -> mob.getType().getCategory() == MobCategory.MONSTER && mob.getSpawnType() == EntitySpawnReason.NATURAL);
     }
 
     private static Set<ChunkPos> forceStarterChunks(ServerLevel world) {
@@ -743,7 +724,6 @@ public final class BiomeGameTests {
         return forced;
     }
 
-    @GameTest(structure = AREA, maxTicks = 150, environment = "authorized_spawners_and_summons", skyAccess = true)
     public static void authorizedSpawnersAndSummons(GameTestHelper test) {
         ServerLevel world = test.getLevel();
         BlockPos base = test.absolutePos(new BlockPos(8, 12, 12));
@@ -797,11 +777,11 @@ public final class BiomeGameTests {
     private static int spawnDecision(EntityType<? extends Mob> type, ServerLevel world, BlockPos pos, EntitySpawnReason reason) {
         Mob mob = type.create(world, reason);
         mob.snapTo(pos, 0, 0);
-        var result = MobSpawnEvent.PositionCheck.BUS.fire(new MobSpawnEvent.PositionCheck(mob, world, reason, null)).getResult();
+        var result = NeoForge.EVENT_BUS.post(new MobSpawnEvent.PositionCheck(mob, world, reason, null)).getResult();
         return switch (result) {
-            case DENY -> -1;
+            case FAIL -> -1;
             case DEFAULT -> 0;
-            case ALLOW -> 1;
+            case SUCCEED -> 1;
         };
     }
 

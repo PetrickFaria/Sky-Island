@@ -1,11 +1,11 @@
-name: Build Sky Island for Minecraft 1.21.11
+name: Build Sky Island for NeoForge 1.21.11
 
 on:
   push:
-    branches: [forge-1.21.11]
-    tags: ['forge-1.21.11-v*']
+    branches: [neoforge-1.21.11]
+    tags: ['neoforge-1.21.11-v*']
   pull_request:
-    branches: [forge-1.21.11]
+    branches: [neoforge-1.21.11]
   workflow_dispatch:
 
 permissions:
@@ -20,20 +20,18 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: |
-            8
-            21
+          java-version: 21
       - uses: gradle/actions/setup-gradle@v4
       - name: Compile and run unit tests
         id: compile
         run: ./gradlew build
-      - name: Run Forge GameTests
+      - name: Run NeoForge GameTests
         shell: bash
         run: |
           set -o pipefail
           mkdir -p run/gameTestServer
           ./gradlew runGameTestServer 2>&1 | tee run/gameTestServer/ci.log
-          grep -Eq 'All [1-9][0-9]* required tests passed' run/gameTestServer/ci.log
+          grep -F 'All 16 required tests passed' run/gameTestServer/ci.log
       - name: Run Sky Island biome GameTests
         if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
         shell: bash
@@ -41,7 +39,7 @@ jobs:
           set -o pipefail
           mkdir -p run/skyBiomeTestServer
           ./gradlew -PskyBiomeTests runGameTestServer 2>&1 | tee run/skyBiomeTestServer/ci.log
-          grep -Eq 'All [1-9][0-9]* required tests passed' run/skyBiomeTestServer/ci.log
+          grep -F 'All 11 required tests passed' run/skyBiomeTestServer/ci.log
       - name: Record artifact provenance
         working-directory: build/libs
         run: |
@@ -49,7 +47,7 @@ jobs:
           git rev-parse HEAD > COMMIT
       - uses: actions/upload-artifact@v4
         with:
-          name: Sky-Island-1.21.11
+          name: Sky-Island-1.21.11-neoforge
           path: |
             build/libs/Sky-Island-*.jar
             build/libs/SHA256SUMS
@@ -66,7 +64,7 @@ jobs:
           if-no-files-found: warn
 
   release:
-    if: startsWith(github.ref, 'refs/tags/forge-1.21.11-v')
+    if: startsWith(github.ref, 'refs/tags/neoforge-1.21.11-v')
     needs: verify
     runs-on: ubuntu-latest
     permissions:
@@ -74,16 +72,16 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: Sky-Island-1.21.11
+          name: Sky-Island-1.21.11-neoforge
       - name: Publish the verified JAR
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          version="${GITHUB_REF_NAME#forge-1.21.11-v}"
-          jar="Sky-Island-1.21.11-$version.jar"
+          version="${GITHUB_REF_NAME#neoforge-1.21.11-v}"
+          jar="Sky-Island-1.21.11-neoforge-$version.jar"
           test -f "$jar"
           test "$(cat COMMIT)" = "$GITHUB_SHA"
           sha256sum --check SHA256SUMS
           gh release create "$GITHUB_REF_NAME" "$jar" SHA256SUMS COMMIT \
             --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --latest=false \
-            --title "Sky Island $version para Minecraft 1.21.11"
+            --title "Sky Island $version para Minecraft 1.21.11 (NeoForge)"

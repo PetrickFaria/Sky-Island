@@ -13,7 +13,6 @@ import io.netty.buffer.Unpooled;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraftforge.gametest.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.world.entity.EntityType;
@@ -33,24 +32,21 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.HopperBlockEntity;
 import net.minecraft.world.level.material.PushReaction;
 import net.minecraft.world.phys.AABB;
-import net.minecraftforge.common.capabilities.ForgeCapabilities;
-import net.minecraftforge.event.level.BlockEvent;
-import net.minecraftforge.gametest.GameTestNamespace;
-import net.minecraftforge.gametest.GameTestDontPrefix;
+import net.neoforged.neoforge.capabilities.Capabilities;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.transaction.Transaction;
+import net.neoforged.neoforge.event.level.BlockEvent;
 
-@GameTestNamespace(SkyIsland.ID)
-@GameTestDontPrefix
 public final class IslandGameTests {
-    private static final String AREA = "test_area";
 
     private IslandGameTests() {}
 
-    @GameTest(structure = AREA, maxTicks = 2200, environment = "superflat_slime_population", skyAccess = true)
     public static void superflatSlimePopulation(GameTestHelper test) {
         BiomeGameTests.compareVanillaSlimePopulation(test);
     }
 
-    @GameTest(structure = AREA, maxTicks = 160, environment = "storage_and_vanilla_levels", skyAccess = true)
     public static void storageAndVanillaLevels(GameTestHelper test) {
         ServerLevel world = test.getLevel();
         BlockPos pos = test.absolutePos(new BlockPos(29, 18, 29));
@@ -68,11 +64,19 @@ public final class IslandGameTests {
         menu.quickMoveStack(player, 2);
         check(test, player.getInventory().getItem(9).getCount() == 39 && island.bricks == 25,
                 "shift transfer failed to preserve the excess bricks");
-        var automation = entity.getCapability(ForgeCapabilities.ITEM_HANDLER, Direction.UP).orElseThrow(AssertionError::new);
-        ItemStack stone = new ItemStack(Items.STONE, 5);
-        check(test, automation.insertItem(1, stone, false) == stone, "automation accepted an invalid item");
-        automation.insertItem(1, new ItemStack(Items.STONE_BRICKS, 30), true);
-        check(test, island.bricks == 25, "simulation mutated stored resources");
+        var automation = java.util.Objects.requireNonNull(world.getCapability(Capabilities.Item.BLOCK, pos, Direction.UP));
+        try (var transaction = Transaction.openRoot()) {
+            check(test, automation.insert(1, ItemResource.of(Items.STONE), 5, transaction) == 0,
+                    "automation accepted an invalid item");
+            check(test, automation.insert(0, ItemResource.of(Items.DIRT), 30, transaction) == 30,
+                    "transaction did not accept the available capacity");
+            try (var nested = Transaction.open(transaction)) {
+                check(test, automation.insert(0, ItemResource.of(Items.DIRT), 10, nested) == 6,
+                        "nested transaction ignored the pending deposit");
+                nested.commit();
+            }
+        }
+        check(test, island.dirt == 64 && island.bricks == 25, "transaction abort changed stored resources");
         world.setBlockAndUpdate(pos.above(), Blocks.HOPPER.defaultBlockState());
         var hopper = (HopperBlockEntity) world.getBlockEntity(pos.above());
         hopper.setItem(0, new ItemStack(Items.DIRT, 2));
@@ -100,7 +104,6 @@ public final class IslandGameTests {
         });
     }
 
-    @GameTest(structure = AREA, maxTicks = 1200, environment = "progressive_construction_and_edits", skyAccess = true)
     public static void progressiveConstructionAndEdits(GameTestHelper test) {
         ServerLevel world = test.getLevel();
         BlockPos pos = test.absolutePos(new BlockPos(30, 18, 30));
@@ -166,7 +169,6 @@ public final class IslandGameTests {
                 .thenSucceed();
     }
 
-    @GameTest(structure = AREA, maxTicks = 1000, environment = "concurrent_reservations_and_occupied_space", skyAccess = true)
     public static void concurrentReservationsAndOccupiedSpace(GameTestHelper test) {
         ServerLevel world = test.getLevel();
         IslandData data = IslandData.get(world.getServer());
@@ -214,7 +216,6 @@ public final class IslandGameTests {
                 .thenSucceed();
     }
 
-    @GameTest(structure = AREA, maxTicks = 350, environment = "protection_and_single_use_vault", skyAccess = true)
     public static void protectionAndSingleUseVault(GameTestHelper test) {
         ServerLevel world = test.getLevel();
         IslandData data = IslandData.get(world.getServer());
@@ -230,8 +231,8 @@ public final class IslandGameTests {
         test.startSequence()
                 .thenWaitUntil(() -> check(test, island.level == 1, "island was not activated"))
                 .thenExecute(() -> {
-                    var protection = new BlockEvent.BreakEvent(world, pos, world.getBlockState(pos), player, net.minecraftforge.common.util.Result.DEFAULT);
-                    check(test, BlockEvent.BreakEvent.BUS.post(protection), "Forge break event was not canceled");
+                    var protection = new BlockEvent.BreakEvent(world, pos, world.getBlockState(pos), player);
+                    check(test, NeoForge.EVENT_BUS.post(protection).isCanceled(), "NeoForge break event was not canceled");
                     check(test, world.getBlockState(pos).getPistonPushReaction() == PushReaction.BLOCK, "piston could move the Core");
                     world.explode(null, pos.getX() + 0.5, pos.getY() + 1.5, pos.getZ() + 0.5, 2, net.minecraft.world.level.Level.ExplosionInteraction.BLOCK);
                     check(test, world.getBlockState(pos).is(SkyIsland.CORE.get()), "explosion destroyed linked Core");
@@ -262,7 +263,6 @@ public final class IslandGameTests {
                 .thenSucceed();
     }
 
-    @GameTest(structure = AREA, maxTicks = 550, environment = "pause_persist_and_resume", skyAccess = true)
     public static void pausePersistAndResume(GameTestHelper test) {
         ServerLevel world = test.getLevel();
         IslandData data = IslandData.get(world.getServer());
@@ -296,7 +296,6 @@ public final class IslandGameTests {
                 .thenSucceed();
     }
 
-    @GameTest(structure = AREA, maxTicks = 250, environment = "late_obstruction_before_authorization_does_not_charge", skyAccess = true)
     public static void lateObstructionBeforeAuthorizationDoesNotCharge(GameTestHelper test) {
         ServerLevel world = test.getLevel();
         var data = IslandData.get(world.getServer());
@@ -317,7 +316,6 @@ public final class IslandGameTests {
                 .thenSucceed();
     }
 
-    @GameTest(structure = AREA, maxTicks = 280, environment = "expansion_preparation_has_minimum_and_rechecks_late_obstacles", skyAccess = true)
     public static void expansionPreparationHasMinimumAndRechecksLateObstacles(GameTestHelper test) {
         var world = test.getLevel();
         var data = IslandData.get(world.getServer());
@@ -357,7 +355,6 @@ public final class IslandGameTests {
                 .thenSucceed();
     }
 
-    @GameTest(structure = AREA, maxTicks = 9000, environment = "saved_level33_expands_through37", skyAccess = true)
     public static void savedLevel33ExpandsThrough37(GameTestHelper test) {
         ServerLevel world = test.getLevel();
         IslandData original = IslandData.get(world.getServer());
@@ -476,7 +473,6 @@ public final class IslandGameTests {
         }).thenSucceed();
     }
 
-    @GameTest(structure = AREA, maxTicks = 120, environment = "atomic_experience_and_legacy_balance", skyAccess = true)
     public static void atomicExperienceAndLegacyBalance(GameTestHelper test) {
         ServerLevel world = test.getLevel();
         BlockPos pos = test.absolutePos(new BlockPos(30, 18, 30));
@@ -528,7 +524,14 @@ public final class IslandGameTests {
         test.succeed();
     }
 
-    @GameTest(structure = AREA, maxTicks = 160, environment = "dynamic_material_capacity_and_remainders", skyAccess = true)
+    private static int insert(ResourceHandler<ItemResource> automation, int slot, net.minecraft.world.item.Item item, int amount) {
+        try (var transaction = Transaction.openRoot()) {
+            int accepted = automation.insert(slot, ItemResource.of(item), amount, transaction);
+            transaction.commit();
+            return accepted;
+        }
+    }
+
     public static void dynamicMaterialCapacityAndRemainders(GameTestHelper test) {
         ServerLevel world = test.getLevel();
         BlockPos pos = test.absolutePos(new BlockPos(30, 18, 30));
@@ -540,9 +543,9 @@ public final class IslandGameTests {
         Player other = player(test, pos);
         var menu = new IslandMenu(1, player.getInventory(), pos, entity);
         var otherMenu = new IslandMenu(2, other.getInventory(), pos, entity);
-        var automation = entity.getCapability(ForgeCapabilities.ITEM_HANDLER, Direction.UP).orElseThrow(AssertionError::new);
+        var automation = java.util.Objects.requireNonNull(world.getCapability(Capabilities.Item.BLOCK, pos, Direction.UP));
         int required = IslandConstruction.costs(island).dirt();
-        check(test, automation.getSlotLimit(0) == required && menu.supply(0).remaining() == required,
+        check(test, automation.getCapacityAsInt(0, ItemResource.of(Items.DIRT)) == required && menu.supply(0).remaining() == required,
                 "empty slot does not use the activation cost");
         menu.setCarried(new ItemStack(Items.DIRT, 64));
         menu.clicked(0, 1, ClickType.PICKUP, player);
@@ -550,7 +553,7 @@ public final class IslandGameTests {
         check(test, menu.getCarried().getCount() == 63 && menu.supply(0).remaining() == required - 1,
                 "right click did not transfer exactly one item");
         for (int stack = 0; stack < 5; stack++) {
-            check(test, automation.insertItem(0, new ItemStack(Items.DIRT, 64), false).isEmpty(),
+            check(test, insert(automation, 0, Items.DIRT, 64) == 64,
                     "a normal stack was rejected below the quest limit");
         }
         menu.broadcastChanges();
@@ -560,12 +563,12 @@ public final class IslandGameTests {
         island.dirt = required - 20;
         menu.setCarried(new ItemStack(Items.DIRT, 10));
         menu.clicked(0, 0, ClickType.PICKUP, player);
-        var remainder = automation.insertItem(0, new ItemStack(Items.DIRT, 64), false);
+        int accepted = insert(automation, 0, Items.DIRT, 64);
         other.getInventory().setItem(9, new ItemStack(Items.DIRT, 64));
         check(test, otherMenu.quickMoveStack(other, 2).isEmpty() && other.getInventory().getItem(9).getCount() == 64,
                 "second player could overfill a slot");
         otherMenu.broadcastChanges();
-        check(test, remainder.getCount() == 54 && island.dirt == required && otherMenu.supply(0).remaining() == 0
+        check(test, accepted == 10 && island.dirt == required && otherMenu.supply(0).remaining() == 0
                 && otherMenu.supply(1).remaining() > 0, "overflow or dependent slot readiness");
         menu.clickMenuButton(player, IslandMenu.WITHDRAW_DIRT);
         check(test, menu.supply(0).remaining() == 64 && player.getInventory().getItem(0).getCount() == 64,
@@ -575,20 +578,19 @@ public final class IslandGameTests {
         island.dirt = 40001;
         menu.broadcastChanges();
         check(test, menu.supply(0).stored() == 40001 && menu.supply(0).remaining() == 0
-                && automation.insertItem(0, new ItemStack(Items.DIRT), false).getCount() == 1,
+                && insert(automation, 0, Items.DIRT, 1) == 0,
                 "legacy stock was clipped, truncated or accepted new items");
         menu.clickMenuButton(player, IslandMenu.WITHDRAW_DIRT);
         check(test, island.dirt == 39937, "legacy overflow could not be withdrawn");
         island.level = IslandShape.MAX_LEVEL;
         island.bricks = 0;
-        check(test, automation.getSlotLimit(1) == 0
-                && automation.insertItem(1, new ItemStack(Items.STONE_BRICKS), false).getCount() == 1,
+        check(test, automation.getCapacityAsInt(1, ItemResource.of(Items.STONE_BRICKS)) == 0
+                && insert(automation, 1, Items.STONE_BRICKS, 1) == 0,
                 "maximum-level Core accepted bricks");
         island.level = 0;
         test.succeed();
     }
 
-    @GameTest(structure = AREA, maxTicks = 600, environment = "expansion_button_requires_completed_site_check", skyAccess = true)
     public static void expansionButtonRequiresCompletedSiteCheck(GameTestHelper test) {
         ServerLevel world = test.getLevel();
         BlockPos pos = test.absolutePos(new BlockPos(30, 18, 30));
@@ -643,7 +645,6 @@ public final class IslandGameTests {
                 .thenSucceed();
     }
 
-    @GameTest(structure = AREA, maxTicks = 850, environment = "stage_delay_and_fixed_cost", skyAccess = true)
     public static void stageDelayAndFixedCost(GameTestHelper test) {
         ServerLevel world = test.getLevel();
         BlockPos pos = test.absolutePos(new BlockPos(30, 18, 30));
@@ -705,7 +706,6 @@ public final class IslandGameTests {
                 .thenSucceed();
     }
 
-    @GameTest(structure = AREA, maxTicks = 850, environment = "expansion_preserves_obstacles_and_requires_current_approval", skyAccess = true)
     public static void expansionPreservesObstaclesAndRequiresCurrentApproval(GameTestHelper test) {
         ServerLevel world = test.getLevel();
         BlockPos pos = test.absolutePos(new BlockPos(30, 18, 30));
@@ -855,7 +855,6 @@ public final class IslandGameTests {
                 }).thenSucceed();
     }
 
-    @GameTest(structure = AREA, maxTicks = 1600, environment = "creative_expansion_checks_current_mode_and_preserves_deposits", skyAccess = true)
     public static void creativeExpansionChecksCurrentModeAndPreservesDeposits(GameTestHelper test) {
         ServerLevel world = test.getLevel();
         BlockPos pos = test.absolutePos(new BlockPos(30, 18, 30));
@@ -939,7 +938,6 @@ public final class IslandGameTests {
                 }).thenSucceed();
     }
 
-    @GameTest(structure = AREA, maxTicks = 1600, environment = "migrated_islands_preserve_original_bounds_and_expand_from_their_actual_edges", skyAccess = true)
     public static void migratedIslandsPreserveOriginalBoundsAndExpandFromTheirActualEdges(GameTestHelper test) {
         ServerLevel world = test.getLevel();
         var data = IslandData.get(world.getServer());

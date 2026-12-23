@@ -1,12 +1,12 @@
 # Sky Island
 
-Mod para Minecraft Java Edition 1.21.11 com Forge 61.2.6 e Java 21. A Central da Ilha constrói ilhas cilíndricas de 11 camadas. A superfície de terra tem raio de 15 blocos no nível 1 e de 195 no nível 37. A borda externa de tijolos de pedra acrescenta um bloco ao raio, resultando em diâmetros de 33 a 393 blocos. A interface está disponível em português brasileiro e inglês americano.
+Mod para Minecraft Java Edition 1.21.11 com NeoForge 21.11.48 e Java 21. A Central da Ilha constrói ilhas cilíndricas de 11 camadas. A superfície de terra tem raio de 15 blocos no nível 1 e de 195 no nível 37. A borda externa de tijolos de pedra acrescenta um bloco ao raio, resultando em diâmetros de 33 a 393 blocos. A interface está disponível em português brasileiro e inglês americano.
 
-As versões para Minecraft 1.19.2 e 26.4.1 estão nas branches `main` e `forge-26.4.1`, com releases próprias.
+As edições Forge mantêm releases próprias nas branches `main` (Minecraft 1.19.2), `forge-26.4.1` (Minecraft 26.4.1) e `forge-1.21.11` (Minecraft 1.21.11).
 
 ## Instalação
 
-Coloque `Sky-Island-1.21.11-1.0.0.jar` na pasta `mods` de uma instância com Forge 61.2.6. Use o mesmo JAR no cliente e no servidor dedicado. Para atualizar o mod em um mundo em uso, faça uma cópia primeiro. Esta edição foi feita para mundos do Minecraft 1.21.11. Use o Minecraft 26.4.1 para abrir os mundos salvos naquela versão.
+Coloque `Sky-Island-1.21.11-neoforge-1.0.0.jar` na pasta `mods` de uma instância com NeoForge 21.11.48. Use o mesmo JAR no cliente e no servidor dedicado. Para atualizar o mod em um mundo em uso, faça uma cópia primeiro. Esta edição foi feita para mundos do Minecraft 1.21.11. Use o Minecraft 26.4.1 para abrir os mundos salvos naquela versão.
 
 ## Central da Ilha
 
@@ -45,13 +45,13 @@ Use Java 21 e o Gradle Wrapper 9.5.0. Em Windows, use `gradlew.bat`.
 ./gradlew runClient
 ```
 
-O JAR compilado fica em `build/libs/`. Os testes JUnit cobrem custo, geometria e progressão. Os GameTests exercitam as operações em um servidor de teste do Forge. Para executar a verificação do JAR em um servidor dedicado já instalado, use uma instância descartável, destinada ao teste de geração e reinicialização, com o JAR em `mods/`, a EULA aceita e o preset configurado:
+O JAR compilado fica em `build/libs/`. Os testes JUnit cobrem custo, geometria e progressão. Os GameTests exercitam as operações em um servidor de teste do NeoForge. Para executar a verificação do JAR em um servidor dedicado já instalado, use uma instância descartável, destinada ao teste de geração e reinicialização, com o JAR em `mods/`, a EULA aceita e o preset configurado:
 
 ```sh
-python3 scripts/smoke_server.py /caminho/para/servidor-forge --world conjunto-de-teste
+python3 scripts/smoke_server.py /caminho/para/servidor-neoforge --world conjunto-de-teste
 ```
 
-O workflow de CI executa JUnit e GameTests e gera um artefato com o JAR, o SHA-256 e o commit. Publicar uma tag `forge-1.21.11-v<versão>` executa as verificações antes de criar uma release.
+O workflow de CI executa JUnit e GameTests e gera um artefato com o JAR, o SHA-256 e o commit. Publicar uma tag `neoforge-1.21.11-v<versão>` executa as verificações antes de criar uma release.
 
 ## Configuração
 
@@ -63,4 +63,4 @@ Em `[naturalSlimes]`, ajuste `minimumPlayerDistance` entre 0 e 128 blocos, `prob
 
 Em `[naturalDrowned]`, ajuste `probability`, `localLimit`, `minimumPlayerDistance` e `maximumSearchDistance`. Uma probabilidade de 0 ou um alcance máximo que não excede a distância mínima desativa a tentativa aquática.
 
-A proteção usa os hooks do Forge para quebra, explosões e destruição por entidades. Comandos administrativos podem alterar blocos e a proteção de outros mods depende de respeitarem esses hooks. O mod registra a autoria da borda em SavedData e acompanha as alterações de blocos pelo Minecraft em chunks carregados, inclusive para atualizar a prévia da expansão.
+A proteção usa os eventos do NeoForge para quebra, explosões e destruição por entidades. Comandos administrativos podem alterar blocos e a proteção de outros mods depende de respeitarem esses hooks. O mod registra a autoria da borda em SavedData e acompanha as alterações de blocos pelo Minecraft em chunks carregados, inclusive para atualizar a prévia da expansão.

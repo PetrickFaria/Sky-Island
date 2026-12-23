@@ -1,65 +1,50 @@
 plugins {
-    id 'java'
-    id 'net.minecraftforge.gradle' version '7.0.42'
+    id 'java-library'
+    id 'net.neoforged.moddev' version '2.0.151'
 }
 
 group = 'io.github.petrickfaria'
 version = '1.0.0'
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 
-// Forge discovers each classpath entry independently. Package the development
-// classes and resources together, including fixtures excluded from the release.
-def developmentMod = tasks.register('developmentMod', Jar) {
-    archiveBaseName = 'Sky-Island'
-    archiveClassifier = 'dev'
-    destinationDirectory = layout.buildDirectory.dir('development')
-    from sourceSets.main.output
-    manifest.attributes('Implementation-Version': project.version)
-}
-sourceSets.main.runtimeClasspath = configurations.runtimeClasspath + files(developmentMod)
-
 def biomeTests = providers.gradleProperty('skyBiomeTests').isPresent()
-def gameTestDirectory = layout.projectDirectory.dir(biomeTests ? 'run/skyBiomeTestServer' : 'run/gameTestServer')
 
-minecraft {
-    mappings channel: 'official', version: '1.21.11'
+sourceSets { gameTest }
+
+neoForge {
+    version = '21.11.48'
+    mods {
+        skyisland { sourceSet sourceSets.main }
+        skyisland_gametest { sourceSet sourceSets.gameTest }
+    }
     runs {
-        configureEach {
-            workingDir = layout.projectDirectory.dir("run/${name}")
-            systemProperty 'eventbus.api.strictRuntimeChecks', 'true'
-            args '--mixin.config=skyisland.mixins.json'
+        client {
+            client()
+            loadedMods = [mods.skyisland]
         }
-        register('client')
-        register('server') {
-            args '--nogui'
+        server {
+            server()
+            loadedMods = [mods.skyisland]
+            programArgument '--nogui'
         }
-        register('gameTestServer') {
-            workingDir = gameTestDirectory
-            systemProperty 'forge.enabledGameTestNamespaces', biomeTests ? 'skyisland_biome' : 'skyisland'
-            args '--mixin.config=skyisland.gametest.mixins.json'
-            args '--tests', (providers.gradleProperty('skyTestFilter').orElse(biomeTests ? 'skyisland_biome:*' : 'skyisland:*').get())
+        gameTestServer {
+            type = 'gameTestServer'
+            loadedMods = [mods.skyisland, mods.skyisland_gametest]
+            gameDirectory = file(biomeTests ? 'run/skyBiomeTestServer' : 'run/gameTestServer')
+            systemProperty 'neoforge.enabledGameTestNamespaces', biomeTests ? 'skyisland_biome' : 'skyisland'
+            programArguments.addAll '--tests', (providers.gradleProperty('skyTestFilter').orElse(biomeTests ? 'skyisland_biome:*' : 'skyisland:*').get())
         }
     }
 }
 
-repositories {
-    minecraft.mavenizer(it)
-    maven fg.forgeMaven
-    maven fg.minecraftLibsMaven
-    mavenCentral()
-}
+repositories { mavenCentral() }
 
 dependencies {
-    implementation minecraft.dependency('net.minecraftforge:forge:1.21.11-61.2.6')
-    annotationProcessor 'net.minecraftforge:eventbus-validator:7.0.5'
     testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
-tasks.withType(JavaCompile).configureEach {
-    options.encoding = 'UTF-8'
-}
-
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
 test { useJUnitPlatform() }
 
 processResources {
@@ -69,10 +54,11 @@ processResources {
 }
 
 jar {
-    archiveBaseName = 'Sky-Island-1.21.11'
-    exclude '**/IslandGameTests*.class', '**/BiomeGameTests*.class', '**/BiomeGameTestServerMixin.class', '**/GameTestGridMixin.class', '**/SkyIslandGameTestFunctions.class', 'skyisland.gametest.mixins.json',
+    archiveBaseName = 'Sky-Island-1.21.11-neoforge'
+    exclude '**/IslandGameTests*.class', '**/BiomeGameTests*.class', '**/BiomeGameTestServerMixin.class',
+            '**/GameTestGridMixin.class', '**/SkyIslandGameTestFunctions.class',
             'data/*/structure/test_area.nbt', 'data/*/test_environment/**', 'data/*/test_instance/**'
-    manifest.attributes('Implementation-Version': project.version, 'MixinConfigs': 'skyisland.mixins.json')
+    manifest.attributes('Implementation-Version': project.version)
     preserveFileTimestamps = false
     reproducibleFileOrder = true
 }

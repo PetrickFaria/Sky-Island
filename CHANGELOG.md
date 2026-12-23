@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0 — Minecraft 1.21.11 / NeoForge
+
+- Primeira edição para NeoForge 21.11.48 e Java 21, com JAR e release próprios. Derivada da edição Forge 1.21.11.
+- A Central usa o registro de menus, texturas e pacotes do NeoForge. A entrada por funil usa transações, de modo que transferências abortadas devolvem a capacidade reservada e o saldo só é persistido após a confirmação.
+- Mantém os identificadores da Central, do bioma, do preset e dos dados da ilha. Os GameTests usam os mesmos cenários e verificam também a reversão de transferências de materiais.
+
 ## Minecraft 1.21.11 / Sky Island 1.0.0
 
 - Primeira versão para Forge 61.2.6 e Java 21, baseada no Sky Island 1.0.1 para Minecraft 26.4.1.

@@ -7,11 +7,14 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTestServer;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.level.levelgen.presets.WorldPreset;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.Redirect;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(GameTestServer.class)
 abstract class BiomeGameTestServerMixin {
@@ -28,7 +31,13 @@ abstract class BiomeGameTestServerMixin {
         return skyBiomeSuite() ? new BlockPos(1600, 100, 1600) : original;
     }
 
+    @Inject(method = "startTests", at = @At("HEAD"))
+    private void skyisland$enableNaturalSpawns(CallbackInfo callback) {
+        var server = (GameTestServer) (Object) this;
+        server.overworld().getGameRules().set(GameRules.SPAWN_MOBS, true, server);
+    }
+
     private static boolean skyBiomeSuite() {
-        return "skyisland_biome".equals(System.getProperty("forge.enabledGameTestNamespaces"));
+        return "skyisland_biome".equals(System.getProperty("neoforge.enabledGameTestNamespaces"));
     }
 }

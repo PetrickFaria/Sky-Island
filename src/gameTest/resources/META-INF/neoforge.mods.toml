@@ -1,0 +1,9 @@
+license="All Rights Reserved"
+
+[[mods]]
+modId="skyisland_gametest"
+version="1"
+displayName="Sky Island GameTest Fixtures"
+
+[[mixins]]
+config="skyisland.gametest.mixins.json"

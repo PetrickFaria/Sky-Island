@@ -1,7 +1,6 @@
 package io.github.petrickfaria.skyisland;
 
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.core.UUIDUtil;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
@@ -18,14 +17,17 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraftforge.common.capabilities.Capability;
-import net.minecraftforge.common.capabilities.ForgeCapabilities;
-import net.minecraftforge.common.util.LazyOptional;
-import net.minecraftforge.items.IItemHandler;
+import net.neoforged.neoforge.capabilities.Capabilities;
+import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.TransferPreconditions;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.transaction.SnapshotJournal;
+import net.neoforged.neoforge.transfer.transaction.TransactionContext;
 
 final class IslandCoreEntity extends BlockEntity implements MenuProvider {
     boolean droppedVault;
-    private LazyOptional<IItemHandler> handler = LazyOptional.of(Input::new);
+    private final Input input = new Input();
 
     IslandCoreEntity(BlockPos pos, BlockState state) { super(SkyIsland.CORE_ENTITY.get(), pos, state); }
 
@@ -99,49 +101,62 @@ final class IslandCoreEntity extends BlockEntity implements MenuProvider {
         if (level instanceof ServerLevel world) IslandData.get(world.getServer()).setDirty();
     }
 
-    @Override
-    public <T> LazyOptional<T> getCapability(Capability<T> cap, Direction side) {
-        if (cap == ForgeCapabilities.ITEM_HANDLER && !isRemoved()) return handler.cast();
-        return super.getCapability(cap, side);
+    static void registerCapabilities(RegisterCapabilitiesEvent event) {
+        event.registerBlockEntity(Capabilities.Item.BLOCK, SkyIsland.CORE_ENTITY.get(), (entity, side) -> entity.input);
     }
 
-    @Override
-    public void invalidateCaps() {
-        super.invalidateCaps();
-        handler.invalidate();
-    }
+    private record Stock(IslandData.Island island, int dirt, int bricks) {}
 
-    @Override
-    public void reviveCaps() {
-        super.reviveCaps();
-        handler = LazyOptional.of(Input::new);
-    }
+    private final class Input extends SnapshotJournal<Stock> implements ResourceHandler<ItemResource> {
+        @Override public int size() { return 2; }
+        @Override public ItemResource getResource(int slot) { return ItemResource.EMPTY; }
+        @Override public long getAmountAsLong(int slot) { return 0; }
 
-    private final class Input implements IItemHandler {
-        @Override public int getSlots() { return 2; }
         @Override
-        public int getSlotLimit(int slot) {
-            if (slot < 0 || slot >= getSlots()) return 0;
+        public long getCapacityAsLong(int slot, ItemResource resource) {
+            if (!isValid(slot, resource)) return 0;
             var island = record();
             return island == null ? 0 : supply(island, slot).required();
         }
-        @Override public ItemStack getStackInSlot(int slot) { return ItemStack.EMPTY; }
-        @Override public ItemStack extractItem(int slot, int count, boolean simulate) { return ItemStack.EMPTY; }
 
         @Override
-        public boolean isItemValid(int slot, ItemStack stack) {
-            return slot >= 0 && slot < 2 && Settings.HOPPERS.get() && stack.is(item(slot));
+        public boolean isValid(int slot, ItemResource resource) {
+            return slot >= 0 && slot < size() && Settings.HOPPERS.get() && resource.is(item(slot));
         }
 
         @Override
-        public ItemStack insertItem(int slot, ItemStack stack, boolean simulate) {
-            if (!isItemValid(slot, stack)) return stack;
-            int count = deposit(slot, stack, simulate);
-            if (count == 0) return stack;
-            if (count >= stack.getCount()) return ItemStack.EMPTY;
-            ItemStack remainder = stack.copy();
-            remainder.shrink(count);
-            return remainder;
+        public int insert(int slot, ItemResource resource, int amount, TransactionContext transaction) {
+            TransferPreconditions.checkNonEmptyNonNegative(resource, amount);
+            if (!isValid(slot, resource)) return 0;
+            var island = record();
+            if (island == null) return 0;
+            int accepted = Math.min(amount, supply(island, slot).remaining());
+            if (accepted > 0) {
+                updateSnapshots(transaction);
+                island.add(slot, accepted);
+            }
+            return accepted;
         }
+
+        @Override
+        public int extract(int slot, ItemResource resource, int amount, TransactionContext transaction) {
+            TransferPreconditions.checkNonEmptyNonNegative(resource, amount);
+            return 0;
+        }
+
+        @Override
+        protected Stock createSnapshot() {
+            var island = record();
+            return new Stock(island, island.dirt, island.bricks);
+        }
+
+        @Override
+        protected void revertToSnapshot(Stock stock) {
+            stock.island().dirt = stock.dirt();
+            stock.island().bricks = stock.bricks();
+        }
+
+        @Override
+        protected void onRootCommit(Stock original) { changed(); }
     }
 }

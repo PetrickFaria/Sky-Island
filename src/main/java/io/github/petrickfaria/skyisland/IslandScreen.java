@@ -4,7 +4,6 @@ import java.util.List;
 
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.client.gui.screens.MenuScreens;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.ConfirmScreen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
@@ -12,14 +11,16 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
+import net.neoforged.neoforge.client.event.RegisterSpriteSourcesEvent;
+import net.neoforged.neoforge.client.network.event.RegisterClientPayloadHandlersEvent;
 
 import static io.github.petrickfaria.skyisland.IslandMenu.Field;
 
-@Mod.EventBusSubscriber(modid = SkyIsland.ID, value = Dist.CLIENT)
+@EventBusSubscriber(modid = SkyIsland.ID, value = Dist.CLIENT)
 public final class IslandScreen extends AbstractContainerScreen<IslandMenu> {
     private static final int XP_BAR_WIDTH = 92;
     private static final int XP_BAR_HEIGHT = 5;
@@ -35,8 +36,18 @@ public final class IslandScreen extends AbstractContainerScreen<IslandMenu> {
     }
 
     @SubscribeEvent
-    public static void register(FMLClientSetupEvent event) {
-        event.enqueueWork(() -> MenuScreens.register(SkyIsland.CORE_MENU.get(), IslandScreen::new));
+    public static void register(RegisterMenuScreensEvent event) {
+        event.register(SkyIsland.CORE_MENU.get(), IslandScreen::new);
+    }
+
+    @SubscribeEvent
+    public static void registerSprites(RegisterSpriteSourcesEvent event) {
+        event.register(GrayMaterialModels.SOURCE, GrayMaterialModels.CODEC);
+    }
+
+    @SubscribeEvent
+    public static void registerPayloads(RegisterClientPayloadHandlersEvent event) {
+        event.register(ExpansionPackets.Preview.TYPE, (preview, context) -> ExpansionConfirmScreen.show(preview));
     }
 
     @Override

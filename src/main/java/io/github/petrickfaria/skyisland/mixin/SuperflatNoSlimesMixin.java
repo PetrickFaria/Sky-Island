@@ -11,9 +11,9 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Pseudo
-@Mixin(targets = "com.natamus.superflatworldnoslimes_common_forge.events.SlimeEvent", remap = false)
+@Mixin(targets = "com.natamus.superflatworldnoslimes_common_neoforge.events.SlimeEvent", remap = false)
 abstract class SuperflatNoSlimesMixin {
-    // Let only this listener pass Sky Island slimes. Forge still runs all other join listeners.
+    // Let only this listener pass Sky Island slimes. NeoForge still runs all other join listeners.
     @Inject(method = "onWorldJoin", at = @At("HEAD"), cancellable = true, require = 0)
     private static void skyisland$allowSkyIslandSlime(Level level, Entity entity,
                                                      CallbackInfoReturnable<Boolean> result) {

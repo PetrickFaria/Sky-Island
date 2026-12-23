@@ -1,4 +1,4 @@
-"""Exercise an installed Forge 61.2.6 server using disposable worlds and its console."""
+"""Exercise an installed NeoForge 21.11.48 server using disposable worlds and its console."""
 import argparse
 import gzip
 import queue
@@ -342,10 +342,10 @@ def run(directory, world):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("forge_directory", type=Path)
+    parser.add_argument("neoforge_directory", type=Path)
     parser.add_argument("--world", default="skyisland-smoke")
     args = parser.parse_args()
-    workspace = args.forge_directory.resolve()
+    workspace = args.neoforge_directory.resolve()
     if Path(args.world).name != args.world or args.world == '..':
         parser.error("provide a world name instead of a path")
     if (workspace / args.world / "level.dat").exists():

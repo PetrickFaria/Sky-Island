@@ -1,5 +1,5 @@
 modLoader="javafml"
-loaderVersion="[61,62)"
+loaderVersion="[4,)"
 license="All Rights Reserved"
 
 [[mods]]
@@ -9,16 +9,19 @@ displayName="Sky Island"
 authors="PetrickFaria"
 description='''Build and expand floating islands with an Island Core.'''
 
+[[mixins]]
+config="skyisland.mixins.json"
+
 [[dependencies.skyisland]]
-modId="forge"
-mandatory=true
-versionRange="[61.2.6,62)"
+modId="neoforge"
+type="required"
+versionRange="[21.11.48,21.12)"
 ordering="NONE"
 side="BOTH"
 
 [[dependencies.skyisland]]
 modId="minecraft"
-mandatory=true
+type="required"
 versionRange="[1.21.11]"
 ordering="NONE"
 side="BOTH"

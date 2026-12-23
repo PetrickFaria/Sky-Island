@@ -1,17 +1,17 @@
 package io.github.petrickfaria.skyisland;
 
-import net.minecraftforge.common.ForgeConfigSpec;
+import net.neoforged.neoforge.common.ModConfigSpec;
 
 final class Settings {
-    static final ForgeConfigSpec SPEC;
-    static final ForgeConfigSpec.IntValue BLOCKS, INTERVAL, JOBS, CHUNKS;
-    static final ForgeConfigSpec.BooleanValue HOPPERS, EFFECTS, AMBIENT_SPAWN_DIAGNOSTICS;
-    static final ForgeConfigSpec.DoubleValue SLIME_BASE_SPAWN_PROBABILITY, DROWNED_SPAWN_PROBABILITY;
-    static final ForgeConfigSpec.IntValue SLIME_MIN_GROUP_SIZE, SLIME_MAX_GROUP_SIZE, SLIME_MIN_DISTANCE;
-    static final ForgeConfigSpec.IntValue DROWNED_LOCAL_LIMIT, DROWNED_MIN_DISTANCE, DROWNED_MAX_DISTANCE;
+    static final ModConfigSpec SPEC;
+    static final ModConfigSpec.IntValue BLOCKS, INTERVAL, JOBS, CHUNKS;
+    static final ModConfigSpec.BooleanValue HOPPERS, EFFECTS, AMBIENT_SPAWN_DIAGNOSTICS;
+    static final ModConfigSpec.DoubleValue SLIME_BASE_SPAWN_PROBABILITY, DROWNED_SPAWN_PROBABILITY;
+    static final ModConfigSpec.IntValue SLIME_MIN_GROUP_SIZE, SLIME_MAX_GROUP_SIZE, SLIME_MIN_DISTANCE;
+    static final ModConfigSpec.IntValue DROWNED_LOCAL_LIMIT, DROWNED_MIN_DISTANCE, DROWNED_MAX_DISTANCE;
 
     static {
-        ForgeConfigSpec.Builder builder = new ForgeConfigSpec.Builder();
+        ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
         builder.push("storage");
         HOPPERS = builder.define("hopperInsertion", true);
         builder.pop().push("construction");

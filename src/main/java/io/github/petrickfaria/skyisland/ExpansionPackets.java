@@ -4,40 +4,33 @@ import java.util.List;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.fml.loading.FMLEnvironment;
-import net.minecraftforge.network.NetworkDirection;
-import net.minecraftforge.event.network.CustomPayloadEvent;
-import net.minecraftforge.network.ChannelBuilder;
-import net.minecraftforge.network.PacketDistributor;
-import net.minecraftforge.network.SimpleChannel;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.neoforged.neoforge.network.PacketDistributor;
+import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
+import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 final class ExpansionPackets {
-    private static final int PROTOCOL = 5;
-    private static final SimpleChannel CHANNEL = ChannelBuilder
-            .named(Identifier.fromNamespaceAndPath(SkyIsland.ID, "expansion"))
-            .networkProtocolVersion(PROTOCOL).simpleChannel();
-
     private ExpansionPackets() {}
 
-    static void register() {
-        CHANNEL.messageBuilder(Preview.class, 0, NetworkDirection.PLAY_TO_CLIENT)
-                .encoder(Preview::encode).decoder(Preview::decode).consumerMainThread(Preview::receive).add();
-        CHANNEL.messageBuilder(Decision.class, 1, NetworkDirection.PLAY_TO_SERVER)
-                .encoder(Decision::encode).decoder(Decision::decode).consumerMainThread(Decision::receive).add();
-        CHANNEL.build();
+    static void register(RegisterPayloadHandlersEvent event) {
+        var registrar = event.registrar("5");
+        registrar.playToClient(Preview.TYPE, Preview.CODEC);
+        registrar.playToServer(Decision.TYPE, Decision.CODEC, Decision::receive);
     }
 
     static void offer(ServerPlayer player, Preview preview) {
-        CHANNEL.send(preview, PacketDistributor.PLAYER.with(player));
-    }
-
-    static void respond(Preview preview, boolean confirmed) {
-        CHANNEL.send(new Decision(preview.menuId(), preview.revision(), confirmed), PacketDistributor.SERVER.noArg());
+        PacketDistributor.sendToPlayer(player, preview);
     }
 
     record Preview(int menuId, int revision, int level, int target, int currentDiameter, int targetDiameter,
-                   int occupied, List<ExpansionObstacles.Row> rows) {
+                   int occupied, List<ExpansionObstacles.Row> rows) implements CustomPacketPayload {
+        static final Type<Preview> TYPE = new Type<>(Identifier.fromNamespaceAndPath(SkyIsland.ID, "expansion_preview"));
+        static final StreamCodec<RegistryFriendlyByteBuf, Preview> CODEC = StreamCodec.ofMember(Preview::encode, Preview::decode);
+
+        @Override public Type<Preview> type() { return TYPE; }
+
         void encode(FriendlyByteBuf buf) {
             buf.writeVarInt(menuId).writeVarInt(revision).writeVarInt(level).writeVarInt(target)
                     .writeVarInt(currentDiameter).writeVarInt(targetDiameter).writeVarInt(occupied);
@@ -66,12 +59,14 @@ final class ExpansionPackets {
             return new Preview(menuId, revision, level, target, currentDiameter, targetDiameter, occupied, List.copyOf(rows));
         }
 
-        void receive(CustomPayloadEvent.Context context) {
-            if (FMLEnvironment.dist == Dist.CLIENT) ExpansionConfirmScreen.show(this);
-        }
     }
 
-    private record Decision(int menuId, int revision, boolean confirmed) {
+    record Decision(int menuId, int revision, boolean confirmed) implements CustomPacketPayload {
+        static final Type<Decision> TYPE = new Type<>(Identifier.fromNamespaceAndPath(SkyIsland.ID, "expansion_decision"));
+        static final StreamCodec<RegistryFriendlyByteBuf, Decision> CODEC = StreamCodec.ofMember(Decision::encode, Decision::decode);
+
+        @Override public Type<Decision> type() { return TYPE; }
+
         void encode(FriendlyByteBuf buf) {
             buf.writeVarInt(menuId).writeVarInt(revision).writeBoolean(confirmed);
         }
@@ -80,9 +75,9 @@ final class ExpansionPackets {
             return new Decision(buf.readVarInt(), buf.readVarInt(), buf.readBoolean());
         }
 
-        void receive(CustomPayloadEvent.Context context) {
-            ServerPlayer player = context.getSender();
-            if (player != null && player.containerMenu instanceof IslandMenu menu && menu.containerId == menuId) {
+        void receive(IPayloadContext context) {
+            if (context.player() instanceof ServerPlayer player && player.containerMenu instanceof IslandMenu menu
+                    && menu.containerId == menuId) {
                 menu.respondToExpansion(player, revision, confirmed);
             }
         }

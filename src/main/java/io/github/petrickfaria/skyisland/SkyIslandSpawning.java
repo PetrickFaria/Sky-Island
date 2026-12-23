@@ -20,11 +20,10 @@ import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.levelgen.Heightmap;
-import net.minecraftforge.event.entity.SpawnPlacementRegisterEvent;
-import net.minecraftforge.event.entity.SpawnPlacementRegisterEvent.Operation;
-import net.minecraftforge.event.entity.living.MobSpawnEvent;
-import net.minecraftforge.event.level.LevelEvent;
-import net.minecraftforge.common.util.Result;
+import net.neoforged.neoforge.event.entity.RegisterSpawnPlacementsEvent;
+import net.neoforged.neoforge.event.entity.RegisterSpawnPlacementsEvent.Operation;
+import net.neoforged.neoforge.event.entity.living.MobSpawnEvent;
+import net.neoforged.neoforge.event.level.LevelEvent;
 
 public final class SkyIslandSpawning {
     static final ResourceKey<Biome> BIOME = ResourceKey.create(Registries.BIOME,
@@ -36,7 +35,7 @@ public final class SkyIslandSpawning {
 
     private SkyIslandSpawning() {}
 
-    static void registerPlacements(SpawnPlacementRegisterEvent event) {
+    static void registerPlacements(RegisterSpawnPlacementsEvent event) {
         event.register(EntityType.SLIME, (type, world, reason, pos, random) ->
                 customNaturalSpawn(world, reason, pos), Operation.OR);
         event.register(EntityType.SLIME, (type, world, reason, pos, random) ->
@@ -113,13 +112,13 @@ public final class SkyIslandSpawning {
                 || type == EntityType.SPIDER || type == EntityType.CREEPER;
     }
 
-    static boolean filterMonsterList(LevelEvent.PotentialSpawns event) {
-        return event.getMobCategory() == MobCategory.MONSTER && event.getLevel() instanceof ServerLevel world
-                && isSkyBiome(world, event.getPos());
+    static void filterMonsterList(LevelEvent.PotentialSpawns event) {
+        if (event.getMobCategory() == MobCategory.MONSTER && event.getLevel() instanceof ServerLevel world
+                && isSkyBiome(world, event.getPos())) event.setCanceled(true);
     }
 
     static void checkSpawn(MobSpawnEvent.PositionCheck event) {
-        EntitySpawnReason reason = event.getSpawnReason();
+        EntitySpawnReason reason = event.getSpawnType();
         if (event.getSpawner() != null || (reason != EntitySpawnReason.NATURAL && reason != EntitySpawnReason.PATROL
                 && reason != EntitySpawnReason.CHUNK_GENERATION)) return;
         var mob = event.getEntity();
@@ -130,7 +129,7 @@ public final class SkyIslandSpawning {
         boolean allowed = reason == EntitySpawnReason.NATURAL && world.getDifficulty() != Difficulty.PEACEFUL
                 && naturalHabitat(world, pos, mob.getType());
         if (!allowed) {
-            event.setResult(Result.DENY);
+            event.setResult(MobSpawnEvent.PositionCheck.Result.FAIL);
         }
     }
 
