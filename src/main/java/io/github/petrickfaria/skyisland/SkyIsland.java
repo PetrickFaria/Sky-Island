@@ -84,7 +84,7 @@ public final class SkyIsland {
 
     private static void addCoreToCreativeTab(BuildCreativeModeTabContentsEvent event) {
         if (event.getTabKey() == ResourceKey.create(Registries.CREATIVE_MODE_TAB,
-                Identifier.withDefaultNamespace("functional_blocks"))) event.accept(CORE_ITEM);
+                Identifier.withDefaultNamespace("functional_blocks"))) event.accept(CORE_ITEM.get());
     }
 
     private static void unload(LevelEvent.Unload event) {
