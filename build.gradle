@@ -4,7 +4,7 @@ plugins {
 }
 
 group = 'io.github.petrickfaria'
-version = '1.0.0'
+version = '1.0.1'
 java.toolchain.languageVersion = JavaLanguageVersion.of(25)
 
 // Forge discovers each classpath entry independently. Package the development

@@ -6,7 +6,7 @@ A versão para Minecraft 1.19.2 permanece disponível na branch `main` e nos rel
 
 ## Instalação
 
-Coloque `Sky-Island-26.4.1-1.0.0.jar` na pasta `mods` de uma instância com Forge 68.0.1. Use o mesmo JAR no cliente e no servidor dedicado. Para atualizar o mod em um mundo em uso, faça uma cópia do mundo primeiro.
+Coloque `Sky-Island-26.4.1-1.0.1.jar` na pasta `mods` de uma instância com Forge 68.0.1. Use o mesmo JAR no cliente e no servidor dedicado. Para atualizar o mod em um mundo em uso, faça uma cópia do mundo primeiro.
 
 ## Central da Ilha
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## Minecraft 26.4.1 / Sky Island 1.0.1
+
+- Os rótulos da Central da Ilha agora usam a fonte padrão sem sombra sobre o fundo claro, como nos inventários do Minecraft. As posições, os tamanhos e as cores foram preservados.
+
 ## Minecraft 26.4.1 / Sky Island 1.0.0
 
 - Primeira versão da branch `forge-26.4.1`, com Forge 68.0.1 e Java 25. A base funcional é o Sky Island 1.0.14 para Minecraft 1.19.2.

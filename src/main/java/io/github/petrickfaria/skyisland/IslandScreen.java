@@ -124,7 +124,7 @@ public final class IslandScreen extends AbstractContainerScreen<IslandMenu> {
             graphics.pose().pushMatrix();
             graphics.pose().translate(8, 43);
             graphics.pose().scale(scale, scale);
-            graphics.text(font, notice, 0, 0, 0xff404040);
+            graphics.text(font, notice, 0, 0, 0xff404040, false);
             graphics.pose().popMatrix();
         } else {
             label(graphics, tr("label.xp", menu.get(Field.XP), next == 0 ? 0 : IslandShape.XP_COST), 43);
@@ -133,16 +133,16 @@ public final class IslandScreen extends AbstractContainerScreen<IslandMenu> {
             var slot = menu.slots.get(index);
             int y = slot.y + 5;
             Component material = new ItemStack(IslandCoreEntity.item(index)).getHoverName();
-            graphics.text(font, material, 240 - font.width(material), y, 0xff404040);
+            graphics.text(font, material, 240 - font.width(material), y, 0xff404040, false);
             if (level < IslandShape.MAX_LEVEL) {
                 boolean ready = materialReady(index);
                 graphics.text(font, tr(creative() ? "material.optional" : ready ? "material.ready" : "material.waiting"),
-                        slot.x + 22, y, creative() ? 0xff404040 : ready ? 0xff176021 : 0xff9e2020);
+                        slot.x + 22, y, creative() ? 0xff404040 : ready ? 0xff176021 : 0xff9e2020, false);
             }
         }
         IslandData.Status status = IslandData.Status.values()[menu.get(Field.STATUS)];
         label(graphics, Component.translatable(status.translation()), 92);
-        graphics.text(font, playerInventoryTitle, 44, 150, 0xff404040);
+        graphics.text(font, playerInventoryTitle, 44, 150, 0xff404040, false);
     }
 
     private Component dimensions(int size) {
@@ -153,7 +153,9 @@ public final class IslandScreen extends AbstractContainerScreen<IslandMenu> {
         return (menu.get(Field.FLAGS) & IslandMenu.CREATIVE) != 0;
     }
 
-    private void label(GuiGraphicsExtractor graphics, Component text, int y) { graphics.text(font, text, 8, y, 0xff404040); }
+    private void label(GuiGraphicsExtractor graphics, Component text, int y) {
+        graphics.text(font, text, 8, y, 0xff404040, false);
+    }
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor graphics) {
