@@ -440,7 +440,11 @@ public final class BiomeGameTests {
                     && world.getBrightness(LightLayer.SKY, core.east(14).above()) == 15
                     && world.getBrightness(LightLayer.BLOCK, lit) > 0, "ocean fixture is still loading: core "
                     + chunkStatus(world, core) + "; remote " + chunkStatus(world, remote));
-        }).thenExecute(() -> {
+        }).thenExecute(() -> setTime(world, NIGHT))
+                // The 1.21.11 environment attributes cache light within the current tick.
+                .thenWaitUntil(() -> checkFixtureReady(test, world.getSkyDarken() >= 8,
+                        "the nighttime skylight has not propagated"))
+                .thenExecute(() -> {
             var caps = new ArrayList<Mob>();
             world.players().add(player);
             try {
@@ -467,6 +471,8 @@ public final class BiomeGameTests {
                 }
                 check(test, world.getEntities(EntityType.DROWNED, Entity::isAlive).size() == SkyIslandAquaticSpawns.GLOBAL_LIMIT,
                         "the remote fixtures did not fill the global cap");
+                check(test, world.getSkyDarken() >= 8 && !SkyIslandSpawning.isSlimeDay(world),
+                        "the terrestrial habitat is not dark at night");
                 world.getRandom().setSeed(270119L);
                 for (int pass = 0; pass < 192; pass++) SkyIslandAmbientSpawns.spawnPulse(world);
                 var nightPopulation = world.getEntitiesOfClass(Mob.class, land,
