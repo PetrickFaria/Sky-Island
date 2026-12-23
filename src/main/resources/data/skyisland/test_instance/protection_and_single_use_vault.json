@@ -4,6 +4,5 @@
   "environment": "skyisland:protection_and_single_use_vault",
   "structure": "skyisland:test_area",
   "max_ticks": 350,
-  "sky_access": true,
-  "padding": 16
+  "sky_access": true
 }

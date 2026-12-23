@@ -10,7 +10,6 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.util.random.WeightedList;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.entity.EntitySpawnReason;
@@ -37,8 +36,8 @@ final class SkyIslandAmbientSpawns {
     private static final int GROUP_RADIUS = 4;
     private static final double NIGHT_PROBABILITY = 0.70;
     private static final WeightedList<EntityType<?>> NIGHT_MONSTERS = WeightedList.<EntityType<?>>builder()
-            .add(EntityTypes.ZOMBIE, 95).add(EntityTypes.SKELETON, 100)
-            .add(EntityTypes.SPIDER, 100).add(EntityTypes.CREEPER, 100).build();
+            .add(EntityType.ZOMBIE, 95).add(EntityType.SKELETON, 100)
+            .add(EntityType.SPIDER, 100).add(EntityType.CREEPER, 100).build();
 
     private SkyIslandAmbientSpawns() {}
 
@@ -93,7 +92,7 @@ final class SkyIslandAmbientSpawns {
             reject(diagnostics, Rejection.POPULATION);
             return;
         }
-        EntityType<?> type = day ? EntityTypes.SLIME : NIGHT_MONSTERS.getRandom(world.getRandom()).orElseThrow();
+        EntityType<?> type = day ? EntityType.SLIME : NIGHT_MONSTERS.getRandom(world.getRandom()).orElseThrow();
         if (diagnostics != null) diagnostics.species = EntityType.getKey(type).toString();
         var search = new SpawnSearch(world, player, players, type, day, minimum * minimum, maximum * maximum, diagnostics);
         BlockPos site = search.find(player.blockPosition(), maximum, COLUMNS_PER_PULSE);
@@ -114,8 +113,8 @@ final class SkyIslandAmbientSpawns {
     }
 
     private static boolean countsTowardLimit(Mob mob, boolean day) {
-        return day ? mob.getType() == EntityTypes.SLIME
-                : mob.getType() != EntityTypes.SLIME && mob.getType() != EntityTypes.DROWNED
+        return day ? mob.getType() == EntityType.SLIME
+                : mob.getType() != EntityType.SLIME && mob.getType() != EntityType.DROWNED
                         && mob.getType().getCategory() == MobCategory.MONSTER;
     }
 

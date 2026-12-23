@@ -1,4 +1,4 @@
-"""Exercise an installed Forge 68.0.1 server using disposable worlds and its console."""
+"""Exercise an installed Forge 61.2.6 server using disposable worlds and its console."""
 import argparse
 import gzip
 import queue

@@ -213,7 +213,7 @@ final class IslandConstruction {
             var cell = plan.get(job.cursor);
             BlockPos pos = center.offset(cell.x(), cell.y(), cell.z());
             if (!available(world, island, pos, requests)
-                    || (job.authorized && !world.areEntitiesLoaded(ChunkPos.pack(pos)))) {
+                    || (job.authorized && !world.areEntitiesLoaded(ChunkPos.asLong(pos)))) {
                 island.status = Status.WAITING_CHUNK;
                 return attempted;
             }
@@ -257,8 +257,8 @@ final class IslandConstruction {
     private static boolean available(ServerLevel level, IslandData.Island island, BlockPos pos,
                                      Set<ChunkRequest> requests) {
         var chunks = level.getChunkSource();
-        var chunk = ChunkPos.containing(pos);
-        if (chunks.getChunkNow(chunk.x(), chunk.z()) != null) return true;
+        var chunk = new ChunkPos(pos);
+        if (chunks.getChunkNow(chunk.x, chunk.z) != null) return true;
         if (requestChunk(level, island, chunk, requests)) {
             if (island.job.ticket != null && !chunk.equals(island.job.ticket)) {
                 removeChunkRequest(level, island, island.job.ticket);
@@ -269,15 +269,15 @@ final class IslandConstruction {
     }
 
     static boolean requestChunk(ServerLevel world, IslandData.Island island, ChunkPos chunk, Set<ChunkRequest> requests) {
-        if (requests.size() >= Settings.CHUNKS.get() || !requests.add(new ChunkRequest(world, chunk.pack()))) return false;
-        var request = new ChunkRequest(world, chunk.pack());
+        if (requests.size() >= Settings.CHUNKS.get() || !requests.add(new ChunkRequest(world, chunk.toLong()))) return false;
+        var request = new ChunkRequest(world, chunk.toLong());
         TICKET_OWNERS.computeIfAbsent(request, ignored -> new HashSet<>()).add(island.id);
         world.getChunkSource().addTicketWithRadius(SkyIsland.CONSTRUCTION_TICKET.get(), chunk, 0);
         return true;
     }
 
     static void removeChunkRequest(ServerLevel world, IslandData.Island island, ChunkPos chunk) {
-        var request = new ChunkRequest(world, chunk.pack());
+        var request = new ChunkRequest(world, chunk.toLong());
         var owners = TICKET_OWNERS.get(request);
         if (owners != null && owners.remove(island.id) && owners.isEmpty()) {
             TICKET_OWNERS.remove(request);

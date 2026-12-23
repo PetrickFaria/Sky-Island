@@ -45,10 +45,10 @@ final class IslandMenu extends AbstractContainerMenu {
         addSlot(new DepositSlot(input, 1, 9, 74));
         for (int row = 0; row < 3; row++) {
             for (int col = 0; col < 9; col++) {
-                addSlot(new Slot(inventory, col + row * 9 + 9, 44 + col * 18, 161 + row * 18, Slot.Section.INVENTORY));
+                addSlot(new Slot(inventory, col + row * 9 + 9, 44 + col * 18, 161 + row * 18));
             }
         }
-        for (int col = 0; col < 9; col++) addSlot(new Slot(inventory, col, 44 + col * 18, 219, Slot.Section.HOTBAR));
+        for (int col = 0; col < 9; col++) addSlot(new Slot(inventory, col, 44 + col * 18, 219));
         addDataSlots(snapshot);
         refresh();
     }
@@ -267,7 +267,7 @@ final class IslandMenu extends AbstractContainerMenu {
         private final int material;
 
         DepositSlot(SimpleContainer container, int material, int x, int y) {
-            super(container, material, x, y, material == 0 ? Slot.Section.INPUT : Slot.Section.SECOND_INPUT);
+            super(container, material, x, y);
             this.material = material;
         }
 

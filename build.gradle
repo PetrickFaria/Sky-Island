@@ -4,8 +4,8 @@ plugins {
 }
 
 group = 'io.github.petrickfaria'
-version = '1.0.1'
-java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+version = '1.0.0'
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 
 // Forge discovers each classpath entry independently. Package the development
 // classes and resources together, including fixtures excluded from the release.
@@ -22,6 +22,7 @@ def biomeTests = providers.gradleProperty('skyBiomeTests').isPresent()
 def gameTestDirectory = layout.projectDirectory.dir(biomeTests ? 'run/skyBiomeTestServer' : 'run/gameTestServer')
 
 minecraft {
+    mappings channel: 'official', version: '1.21.11'
     runs {
         configureEach {
             workingDir = layout.projectDirectory.dir("run/${name}")
@@ -35,7 +36,7 @@ minecraft {
         register('gameTestServer') {
             workingDir = gameTestDirectory
             systemProperty 'forge.enabledGameTestNamespaces', biomeTests ? 'skyisland_biome' : 'skyisland'
-            if (biomeTests) args '--mixin.config=skyisland.gametest.mixins.json'
+            args '--mixin.config=skyisland.gametest.mixins.json'
             args '--tests', (providers.gradleProperty('skyTestFilter').orElse(biomeTests ? 'skyisland_biome:*' : 'skyisland:*').get())
         }
     }
@@ -49,8 +50,8 @@ repositories {
 }
 
 dependencies {
-    implementation minecraft.dependency('net.minecraftforge:forge:26.4.1-68.0.1')
-    annotationProcessor 'net.minecraftforge:eventbus-validator:7.0.6'
+    implementation minecraft.dependency('net.minecraftforge:forge:1.21.11-61.2.6')
+    annotationProcessor 'net.minecraftforge:eventbus-validator:7.0.5'
     testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
@@ -68,8 +69,8 @@ processResources {
 }
 
 jar {
-    archiveBaseName = 'Sky-Island-26.4.1'
-    exclude '**/IslandGameTests*.class', '**/BiomeGameTests*.class', '**/BiomeGameTestServerMixin.class', '**/SkyIslandGameTestFunctions.class', 'skyisland.gametest.mixins.json',
+    archiveBaseName = 'Sky-Island-1.21.11'
+    exclude '**/IslandGameTests*.class', '**/BiomeGameTests*.class', '**/BiomeGameTestServerMixin.class', '**/GameTestGridMixin.class', '**/SkyIslandGameTestFunctions.class', 'skyisland.gametest.mixins.json',
             'data/*/structure/test_area.nbt', 'data/*/test_environment/**', 'data/*/test_instance/**'
     manifest.attributes('Implementation-Version': project.version, 'MixinConfigs': 'skyisland.mixins.json')
     preserveFileTimestamps = false

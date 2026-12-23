@@ -23,7 +23,7 @@ final class SpawnDiagnostics {
     static void pulse(ServerLevel world, String status, int eligible) {
         LOGGER.info("Ambient spawn pulse world={} dimensionType={} difficulty={} time={} phase={} eligible={}/{} status={}",
                 world.dimension().identifier(), world.dimensionTypeRegistration().getRegisteredName(), world.getDifficulty(),
-                world.getOverworldClockTime(), SkyIslandSpawning.isSlimeDay(world) ? "day" : "night",
+                world.getDayTime(), SkyIslandSpawning.isSlimeDay(world) ? "day" : "night",
                 eligible, world.players().size(), status);
     }
 

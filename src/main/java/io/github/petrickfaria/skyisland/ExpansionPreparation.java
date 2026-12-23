@@ -29,7 +29,7 @@ final class ExpansionPreparation {
         int requestedAt;
 
         ChunkCheck(long position) {
-            pos = ChunkPos.unpack(position);
+            pos = new ChunkPos(position);
         }
     }
 
@@ -43,7 +43,7 @@ final class ExpansionPreparation {
         var geometry = island.job.plan.cells();
         totalCells = geometry.size();
         for (var cell : geometry) {
-            long chunk = ChunkPos.pack((center.getX() + cell.x()) >> 4, (center.getZ() + cell.z()) >> 4);
+            long chunk = ChunkPos.asLong((center.getX() + cell.x()) >> 4, (center.getZ() + cell.z()) >> 4);
             byChunk.computeIfAbsent(chunk, ChunkCheck::new).cells.add(cell);
         }
         pending = new ArrayList<>(byChunk.values());
@@ -55,8 +55,8 @@ final class ExpansionPreparation {
         int tick = world.getServer().getTickCount();
         for (Iterator<ChunkCheck> it = pending.iterator(); it.hasNext() && remaining > 0;) {
             ChunkCheck check = it.next();
-            LevelChunk chunk = source.getChunkNow(check.pos.x(), check.pos.z());
-            if (chunk == null || !world.areEntitiesLoaded(check.pos.pack())) {
+            LevelChunk chunk = source.getChunkNow(check.pos.x, check.pos.z);
+            if (chunk == null || !world.areEntitiesLoaded(check.pos.toLong())) {
                 boolean canRequest = check.ticket ? tick - check.requestedAt >= TICKET_RENEWAL_TICKS
                         : tickets < TICKETS_PER_ISLAND;
                 if (canRequest

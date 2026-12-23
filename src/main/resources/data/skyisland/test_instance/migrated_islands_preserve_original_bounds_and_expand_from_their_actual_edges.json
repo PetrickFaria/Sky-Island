@@ -4,6 +4,5 @@
   "environment": "skyisland:migrated_islands_preserve_original_bounds_and_expand_from_their_actual_edges",
   "structure": "skyisland:test_area",
   "max_ticks": 1600,
-  "sky_access": true,
-  "padding": 16
+  "sky_access": true
 }

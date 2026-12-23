@@ -4,6 +4,5 @@
   "environment": "skyisland:creative_expansion_checks_current_mode_and_preserves_deposits",
   "structure": "skyisland:test_area",
   "max_ticks": 1600,
-  "sky_access": true,
-  "padding": 16
+  "sky_access": true
 }

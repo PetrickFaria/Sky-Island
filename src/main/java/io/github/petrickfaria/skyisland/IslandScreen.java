@@ -2,11 +2,9 @@ package io.github.petrickfaria.skyisland;
 
 import java.util.List;
 
-import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.GuiPipeline;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.gui.screens.MenuScreens;
-import net.minecraft.core.Registry;
-import net.minecraft.core.WritableRegistry;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.ConfirmScreen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
@@ -14,9 +12,14 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
 
 import static io.github.petrickfaria.skyisland.IslandMenu.Field;
 
+@Mod.EventBusSubscriber(modid = SkyIsland.ID, value = Dist.CLIENT)
 public final class IslandScreen extends AbstractContainerScreen<IslandMenu> {
     private static final int XP_BAR_WIDTH = 92;
     private static final int XP_BAR_HEIGHT = 5;
@@ -26,12 +29,14 @@ public final class IslandScreen extends AbstractContainerScreen<IslandMenu> {
     private Button xp, expand, link, dirt, bricks;
 
     IslandScreen(IslandMenu menu, Inventory inventory, Component title) {
-        super(menu, inventory, title, 248, 239);
+        super(menu, inventory, title);
+        imageWidth = 248;
+        imageHeight = 239;
     }
 
-    public static void register(WritableRegistry<MenuScreens.ScreenConstructor<?, ?>> registry) {
-        MenuScreens.ScreenConstructor<IslandMenu, IslandScreen> factory = IslandScreen::new;
-        Registry.register(registry, Identifier.fromNamespaceAndPath(SkyIsland.ID, "island_core"), factory);
+    @SubscribeEvent
+    public static void register(FMLClientSetupEvent event) {
+        event.enqueueWork(() -> MenuScreens.register(SkyIsland.CORE_MENU.get(), IslandScreen::new));
     }
 
     @Override
@@ -61,9 +66,9 @@ public final class IslandScreen extends AbstractContainerScreen<IslandMenu> {
             click(IslandMenu.RELINK);
             return;
         }
-        minecraft.gui.setScreen(new ConfirmScreen(confirmed -> {
+        minecraft.setScreen(new ConfirmScreen(confirmed -> {
             if (confirmed) click(IslandMenu.DETACH);
-            minecraft.gui.setScreen(this);
+            minecraft.setScreen(this);
         }, tr("confirm.title"), tr("confirm.body")));
     }
 
@@ -77,7 +82,7 @@ public final class IslandScreen extends AbstractContainerScreen<IslandMenu> {
         xp.active = canUpgrade && !creative() && remainingXp > 0 && playerXp() >= remainingXp;
         expand.active = (flags & IslandMenu.CAN_EXPAND) != 0;
         expand.setMessage(tr(level == 0 ? "button.activate" : "button.expand"));
-        link.setVisible(level != 0);
+        link.visible = level != 0;
         link.active = level != 0 && !busy;
         link.setMessage(tr(linked ? "button.detach" : "button.relink"));
         dirt.active = menu.get(Field.DIRT) > 0;
@@ -85,7 +90,7 @@ public final class IslandScreen extends AbstractContainerScreen<IslandMenu> {
     }
 
     @Override
-    public void extractContents(GuiGraphicsExtractor graphics) {
+    protected void renderBg(GuiGraphics graphics, float partialTick, int mouseX, int mouseY) {
         int x = leftPos;
         int y = topPos;
         graphics.fill(x, y, x + imageWidth, y + imageHeight, 0xff202020);
@@ -107,12 +112,10 @@ public final class IslandScreen extends AbstractContainerScreen<IslandMenu> {
             int bar = 232 * menu.get(Field.PROGRESS) / 1000;
             graphics.fill(x + 8, y + 101, x + 8 + bar, y + 103, 0xff268b86);
         }
-        super.extractContents(graphics);
-        for (int index = 0; index < 2; index++) renderMaterial(graphics, index);
     }
 
     @Override
-    protected void extractLabels(GuiGraphicsExtractor graphics) {
+    protected void renderLabels(GuiGraphics graphics, int mouseX, int mouseY) {
         int level = menu.get(Field.LEVEL);
         int next = level < IslandShape.MAX_LEVEL ? level + 1 : 0;
         label(graphics, title, 7);
@@ -124,7 +127,7 @@ public final class IslandScreen extends AbstractContainerScreen<IslandMenu> {
             graphics.pose().pushMatrix();
             graphics.pose().translate(8, 43);
             graphics.pose().scale(scale, scale);
-            graphics.text(font, notice, 0, 0, 0xff404040, false);
+            graphics.drawString(font, notice, 0, 0, 0xff404040, false);
             graphics.pose().popMatrix();
         } else {
             label(graphics, tr("label.xp", menu.get(Field.XP), next == 0 ? 0 : IslandShape.XP_COST), 43);
@@ -133,16 +136,16 @@ public final class IslandScreen extends AbstractContainerScreen<IslandMenu> {
             var slot = menu.slots.get(index);
             int y = slot.y + 5;
             Component material = new ItemStack(IslandCoreEntity.item(index)).getHoverName();
-            graphics.text(font, material, 240 - font.width(material), y, 0xff404040, false);
+            graphics.drawString(font, material, 240 - font.width(material), y, 0xff404040, false);
             if (level < IslandShape.MAX_LEVEL) {
                 boolean ready = materialReady(index);
-                graphics.text(font, tr(creative() ? "material.optional" : ready ? "material.ready" : "material.waiting"),
+                graphics.drawString(font, tr(creative() ? "material.optional" : ready ? "material.ready" : "material.waiting"),
                         slot.x + 22, y, creative() ? 0xff404040 : ready ? 0xff176021 : 0xff9e2020, false);
             }
         }
         IslandData.Status status = IslandData.Status.values()[menu.get(Field.STATUS)];
         label(graphics, Component.translatable(status.translation()), 92);
-        graphics.text(font, playerInventoryTitle, 44, 150, 0xff404040, false);
+        graphics.drawString(font, playerInventoryTitle, 44, 150, 0xff404040, false);
     }
 
     private Component dimensions(int size) {
@@ -153,16 +156,15 @@ public final class IslandScreen extends AbstractContainerScreen<IslandMenu> {
         return (menu.get(Field.FLAGS) & IslandMenu.CREATIVE) != 0;
     }
 
-    private void label(GuiGraphicsExtractor graphics, Component text, int y) {
-        graphics.text(font, text, 8, y, 0xff404040, false);
+    private void label(GuiGraphics graphics, Component text, int y) {
+        graphics.drawString(font, text, 8, y, 0xff404040, false);
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor graphics) {
+    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         updateButtons();
-        super.extractRenderState(graphics);
-        int mouseX = graphics.mouseX();
-        int mouseY = graphics.mouseY();
+        super.render(graphics, mouseX, mouseY, partialTick);
+        for (int index = 0; index < 2; index++) renderMaterial(graphics, index);
         if (isHovering(8, 107, 74, 19, mouseX, mouseY)) {
             int remaining = IslandMenu.xpRemaining(menu.get(Field.LEVEL), menu.get(Field.XP));
             if (creative()) {
@@ -185,16 +187,16 @@ public final class IslandScreen extends AbstractContainerScreen<IslandMenu> {
         return isHovering(slot.x, slot.y, 16, 16, mouseX, mouseY);
     }
 
-    private void renderXpBar(GuiGraphicsExtractor graphics, int x, int y) {
+    private void renderXpBar(GuiGraphics graphics, int x, int y) {
         int level = menu.get(Field.LEVEL);
         if (level >= IslandShape.MAX_LEVEL) return;
         int cost = IslandShape.XP_COST;
         int paid = cost - IslandMenu.xpRemaining(level, menu.get(Field.XP));
-        graphics.blitSprite(GuiPipeline.TEXTURED, XP_BACKGROUND, x, y, XP_BAR_WIDTH, XP_BAR_HEIGHT);
+        graphics.blitSprite(RenderPipelines.GUI_TEXTURED, XP_BACKGROUND, x, y, XP_BAR_WIDTH, XP_BAR_HEIGHT);
         int fillWidth = XP_BAR_WIDTH * paid / cost;
         if (fillWidth > 0) {
             graphics.enableScissor(x, y, x + fillWidth, y + XP_BAR_HEIGHT);
-            graphics.blitSprite(GuiPipeline.TEXTURED, XP_PROGRESS, x, y, XP_BAR_WIDTH, XP_BAR_HEIGHT);
+            graphics.blitSprite(RenderPipelines.GUI_TEXTURED, XP_PROGRESS, x, y, XP_BAR_WIDTH, XP_BAR_HEIGHT);
             graphics.disableScissor();
         }
     }
@@ -207,13 +209,13 @@ public final class IslandScreen extends AbstractContainerScreen<IslandMenu> {
         return menu.get(Field.LEVEL) < IslandShape.MAX_LEVEL && menu.supply(index).remaining() == 0;
     }
 
-    private void renderMaterial(GuiGraphicsExtractor graphics, int index) {
+    private void renderMaterial(GuiGraphics graphics, int index) {
         var slot = menu.slots.get(index);
         int x = leftPos + slot.x;
         int y = topPos + slot.y;
         ItemStack stack = new ItemStack(IslandCoreEntity.item(index));
         if (!creative() && !materialReady(index)) GrayMaterialModels.apply(stack, index);
-        graphics.item(stack, x, y);
+        graphics.renderItem(stack, x, y);
 
         int remaining = menu.supply(index).remaining();
         if (creative() || remaining <= 0) return;
@@ -223,11 +225,11 @@ public final class IslandScreen extends AbstractContainerScreen<IslandMenu> {
         graphics.pose().pushMatrix();
         graphics.pose().translate(x + 15 - width * scale, y + 15 - 8 * scale);
         graphics.pose().scale(scale, scale);
-        graphics.text(font, count, 0, 0, 0xffffffff, true);
+        graphics.drawString(font, count, 0, 0, 0xffffffff, true);
         graphics.pose().popMatrix();
     }
 
-    private void materialTooltip(GuiGraphicsExtractor graphics, int index, int x, int y) {
+    private void materialTooltip(GuiGraphics graphics, int index, int x, int y) {
         var supply = menu.supply(index);
         if (creative() && menu.get(Field.LEVEL) < IslandShape.MAX_LEVEL) {
             graphics.setComponentTooltipForNextFrame(font, List.of(new ItemStack(IslandCoreEntity.item(index)).getHoverName(),

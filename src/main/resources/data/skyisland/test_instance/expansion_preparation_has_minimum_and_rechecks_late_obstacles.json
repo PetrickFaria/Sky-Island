@@ -4,6 +4,5 @@
   "environment": "skyisland:expansion_preparation_has_minimum_and_rechecks_late_obstacles",
   "structure": "skyisland:test_area",
   "max_ticks": 280,
-  "sky_access": true,
-  "padding": 16
+  "sky_access": true
 }

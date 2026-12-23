@@ -9,7 +9,6 @@ import net.minecraft.tags.TagKey;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.entity.EntitySpawnReason;
@@ -38,19 +37,19 @@ public final class SkyIslandSpawning {
     private SkyIslandSpawning() {}
 
     static void registerPlacements(SpawnPlacementRegisterEvent event) {
-        event.register(EntityTypes.SLIME, (type, world, reason, pos, random) ->
+        event.register(EntityType.SLIME, (type, world, reason, pos, random) ->
                 customNaturalSpawn(world, reason, pos), Operation.OR);
-        event.register(EntityTypes.SLIME, (type, world, reason, pos, random) ->
+        event.register(EntityType.SLIME, (type, world, reason, pos, random) ->
                 !customNaturalSpawn(world, reason, pos) || slimeHabitat(world.getLevel(), pos), Operation.AND);
         // The preset is neither an ocean nor a river to Vanilla's drowned predicate.
-        event.register(EntityTypes.DROWNED, (type, world, reason, pos, random) ->
+        event.register(EntityType.DROWNED, (type, world, reason, pos, random) ->
                 customNaturalSpawn(world, reason, pos), Operation.OR);
-        event.register(EntityTypes.DROWNED, (type, world, reason, pos, random) ->
+        event.register(EntityType.DROWNED, (type, world, reason, pos, random) ->
                 !customNaturalSpawn(world, reason, pos) || SkyIslandAquaticSpawns.darkWater(world.getLevel(), pos),
                 Operation.AND);
-        event.register(EntityTypes.SQUID, (type, world, reason, pos, random) ->
+        event.register(EntityType.SQUID, (type, world, reason, pos, random) ->
                 customNaturalSpawn(world, reason, pos) && surfaceWater(world, pos), Operation.OR);
-        event.register(EntityTypes.SALMON, (type, world, reason, pos, random) ->
+        event.register(EntityType.SALMON, (type, world, reason, pos, random) ->
                 customNaturalSpawn(world, reason, pos) && surfaceWater(world, pos), Operation.OR);
     }
 
@@ -63,7 +62,7 @@ public final class SkyIslandSpawning {
     }
 
     public static boolean isSkyIslandSlime(ServerLevel world, Entity entity) {
-        if (entity.getType() != EntityTypes.SLIME || !isSkyWorld(world)) return false;
+        if (entity.getType() != EntityType.SLIME || !isSkyWorld(world)) return false;
         // This compatibility event can precede chunk availability. The fixed generator still has a biome.
         var chunks = world.getChunkSource();
         var biomes = chunks.getGenerator().getBiomeSource().possibleBiomes();
@@ -88,7 +87,7 @@ public final class SkyIslandSpawning {
     }
 
     static boolean isSlimeDay(ServerLevel world) {
-        return Math.floorMod(world.getOverworldClockTime(), 24000L) < 12000;
+        return Math.floorMod(world.getDayTime(), 24000L) < 12000;
     }
 
     private static boolean slimeHabitat(ServerLevel world, BlockPos pos) {
@@ -105,13 +104,13 @@ public final class SkyIslandSpawning {
         if (!world.canSeeSky(pos) || world.getHeight(Heightmap.Types.WORLD_SURFACE, pos.getX(), pos.getZ()) != pos.getY()) {
             return SpawnDiagnostics.Rejection.SKY;
         }
-        return world.noCollision(EntityTypes.SLIME.getSpawnAABB(pos.getX() + 0.5, pos.getY(), pos.getZ()))
+        return world.noCollision(EntityType.SLIME.getSpawnAABB(pos.getX() + 0.5, pos.getY(), pos.getZ()))
                 ? null : SpawnDiagnostics.Rejection.COLLISION;
     }
 
     static boolean isNightMonster(EntityType<?> type) {
-        return type == EntityTypes.ZOMBIE || type == EntityTypes.SKELETON
-                || type == EntityTypes.SPIDER || type == EntityTypes.CREEPER;
+        return type == EntityType.ZOMBIE || type == EntityType.SKELETON
+                || type == EntityType.SPIDER || type == EntityType.CREEPER;
     }
 
     static boolean filterMonsterList(LevelEvent.PotentialSpawns event) {
@@ -136,7 +135,7 @@ public final class SkyIslandSpawning {
     }
 
     private static boolean naturalHabitat(ServerLevel world, BlockPos pos, EntityType<?> type) {
-        if (type == EntityTypes.DROWNED) return SkyIslandAquaticSpawns.darkWater(world, pos);
-        return isSlimeDay(world) ? type == EntityTypes.SLIME && slimeHabitat(world, pos) : isNightMonster(type);
+        if (type == EntityType.DROWNED) return SkyIslandAquaticSpawns.darkWater(world, pos);
+        return isSlimeDay(world) ? type == EntityType.SLIME && slimeHabitat(world, pos) : isNightMonster(type);
     }
 }

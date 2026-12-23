@@ -4,6 +4,5 @@
   "environment": "skyisland_biome:dark_artificial_floor_can_spawn_night_monsters_until_lit",
   "structure": "skyisland_biome:test_area",
   "max_ticks": 2600,
-  "sky_access": true,
-  "padding": 16
+  "sky_access": true
 }

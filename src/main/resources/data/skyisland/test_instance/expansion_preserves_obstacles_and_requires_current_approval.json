@@ -4,6 +4,5 @@
   "environment": "skyisland:expansion_preserves_obstacles_and_requires_current_approval",
   "structure": "skyisland:test_area",
   "max_ticks": 850,
-  "sky_access": true,
-  "padding": 16
+  "sky_access": true
 }

@@ -1,5 +1,6 @@
 package io.github.petrickfaria.skyisland;
 
+import com.mojang.serialization.MapCodec;
 import java.util.List;
 
 import net.minecraft.core.BlockPos;
@@ -32,11 +33,17 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.item.component.CustomData;
 
 final class IslandCoreBlock extends BaseEntityBlock {
+    private static final MapCodec<IslandCoreBlock> CODEC = simpleCodec(IslandCoreBlock::new);
     static final BooleanProperty LOCKED = BooleanProperty.create("locked");
 
     IslandCoreBlock(BlockBehaviour.Properties properties) {
-        super(properties.mapColor(MapColor.METAL).strength(3.5f, 8).pushReaction(PushReaction.IMMOVEABLE));
+        super(properties.mapColor(MapColor.METAL).strength(3.5f, 8).pushReaction(PushReaction.BLOCK));
         registerDefaultState(stateDefinition.any().setValue(LOCKED, false));
+    }
+
+    @Override
+    protected MapCodec<IslandCoreBlock> codec() {
+        return CODEC;
     }
 
     @Override

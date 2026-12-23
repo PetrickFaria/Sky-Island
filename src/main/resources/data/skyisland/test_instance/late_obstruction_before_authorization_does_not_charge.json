@@ -4,6 +4,5 @@
   "environment": "skyisland:late_obstruction_before_authorization_does_not_charge",
   "structure": "skyisland:test_area",
   "max_ticks": 250,
-  "sky_access": true,
-  "padding": 16
+  "sky_access": true
 }

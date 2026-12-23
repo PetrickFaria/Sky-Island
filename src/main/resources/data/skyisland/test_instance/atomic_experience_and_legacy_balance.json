@@ -4,6 +4,5 @@
   "environment": "skyisland:atomic_experience_and_legacy_balance",
   "structure": "skyisland:test_area",
   "max_ticks": 120,
-  "sky_access": true,
-  "padding": 16
+  "sky_access": true
 }

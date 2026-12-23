@@ -4,6 +4,5 @@
   "environment": "skyisland:dynamic_material_capacity_and_remainders",
   "structure": "skyisland:test_area",
   "max_ticks": 160,
-  "sky_access": true,
-  "padding": 16
+  "sky_access": true
 }

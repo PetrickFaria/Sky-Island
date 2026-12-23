@@ -4,6 +4,5 @@
   "environment": "skyisland:expansion_button_requires_completed_site_check",
   "structure": "skyisland:test_area",
   "max_ticks": 600,
-  "sky_access": true,
-  "padding": 16
+  "sky_access": true
 }

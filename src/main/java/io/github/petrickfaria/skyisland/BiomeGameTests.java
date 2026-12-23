@@ -34,12 +34,11 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.SpawnPlacements;
-import net.minecraft.world.entity.monster.cubemob.Slime;
+import net.minecraft.world.entity.monster.Slime;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.context.UseOnContext;
@@ -77,7 +76,7 @@ public final class BiomeGameTests {
 
     private BiomeGameTests() {}
 
-    @GameTest(structure = AREA, environment = "biome_colors_and_dimensions", padding = 16, skyAccess = true)
+    @GameTest(structure = AREA, environment = "biome_colors_and_dimensions", skyAccess = true)
     public static void biomeColorsAndDimensions(GameTestHelper test) {
         ServerLevel world = test.getLevel();
         var biomes = world.registryAccess().lookupOrThrow(Registries.BIOME);
@@ -87,8 +86,8 @@ public final class BiomeGameTests {
         var biomeSource = world.getChunkSource().getGenerator().getBiomeSource();
         check(test, biomeSource.possibleBiomes().size() == 1 && biomeSource.possibleBiomes().contains(sky)
                 && world.getBiome(test.absolutePos(BlockPos.ZERO)).equals(sky), "Overworld biome source is not exclusively Sky Island");
-        var slime = EntityTypes.SLIME.create(world, EntitySpawnReason.COMMAND);
-        var magmaCube = EntityTypes.MAGMA_CUBE.create(world, EntitySpawnReason.COMMAND);
+        var slime = EntityType.SLIME.create(world, EntitySpawnReason.COMMAND);
+        var magmaCube = EntityType.MAGMA_CUBE.create(world, EntitySpawnReason.COMMAND);
         Vec3 compatibilityPosition = Vec3.atBottomCenterOf(test.absolutePos(BlockPos.ZERO));
         slime.setPos(compatibilityPosition);
         magmaCube.setPos(compatibilityPosition);
@@ -98,8 +97,7 @@ public final class BiomeGameTests {
         check(test, sky.value().getSpecialEffects().waterColor() == 0xFF4D984F
                 && plains.value().getSpecialEffects().waterColor() == 0xFF3F76E4, "water tint is incorrect");
         var waterFog = world.environmentAttributes().getValue(EnvironmentAttributes.WATER_FOG_COLOR, test.absolutePos(BlockPos.ZERO));
-        check(test, Math.round(waterFog.x() * 255) == 0x3A && Math.round(waterFog.y() * 255) == 0x4F
-                && Math.round(waterFog.z() * 255) == 0x34, "underwater fog tint is incorrect");
+        check(test, (waterFog & 0xFFFFFF) == 0x3A4F34, "underwater fog tint is incorrect");
         check(test, sky.value().hasPrecipitation() == plains.value().hasPrecipitation()
                 && sky.value().getBaseTemperature() == plains.value().getBaseTemperature(), "Plains climate changed");
         check(test, !world.environmentAttributes().getValue(EnvironmentAttributes.CAN_PILLAGER_PATROL_SPAWN,
@@ -116,15 +114,15 @@ public final class BiomeGameTests {
         test.succeed();
     }
 
-    @GameTest(structure = AREA, environment = "natural_hostiles_and_passive_mobs", padding = 16, skyAccess = true)
+    @GameTest(structure = AREA, environment = "natural_hostiles_and_passive_mobs", skyAccess = true)
     public static void naturalHostilesAndPassiveMobs(GameTestHelper test) {
         ServerLevel world = test.getLevel();
         BlockPos pos = test.absolutePos(new BlockPos(22, 8, 22));
-        var list = world.environmentAttributes().getValue(EnvironmentAttributes.NATURAL_MOB_SPAWNS, pos);
-        check(test, list.getMobsInCategory(MobCategory.MONSTER) == null,
+        MobSpawnSettings list = world.getBiome(pos).value().getMobSettings();
+        check(test, list.getMobs(MobCategory.MONSTER).isEmpty(),
                 "Sky Island monsters use the environmental scheduler");
-        long time = world.getOverworldClockTime();
-        var nightTypes = List.of(EntityTypes.ZOMBIE, EntityTypes.SKELETON, EntityTypes.CREEPER, EntityTypes.SPIDER);
+        long time = world.getDayTime();
+        var nightTypes = List.of(EntityType.ZOMBIE, EntityType.SKELETON, EntityType.CREEPER, EntityType.SPIDER);
         try {
             setTime(world, DAY);
             for (var type : nightTypes) {
@@ -134,31 +132,31 @@ public final class BiomeGameTests {
             for (var type : nightTypes) {
                 check(test, spawnDecision(type, world, pos, EntitySpawnReason.NATURAL) == 0, type + " blocked at night");
             }
-            for (var type : List.of(EntityTypes.ENDERMAN, EntityTypes.WITCH, EntityTypes.DROWNED, EntityTypes.PHANTOM,
-                    EntityTypes.PILLAGER, EntityTypes.CAVE_SPIDER, EntityTypes.ZOMBIE_VILLAGER, EntityTypes.STRAY,
-                    EntityTypes.WITHER_SKELETON, EntityTypes.HUSK, EntityTypes.SLIME)) {
+            for (var type : List.of(EntityType.ENDERMAN, EntityType.WITCH, EntityType.DROWNED, EntityType.PHANTOM,
+                    EntityType.PILLAGER, EntityType.CAVE_SPIDER, EntityType.ZOMBIE_VILLAGER, EntityType.STRAY,
+                    EntityType.WITHER_SKELETON, EntityType.HUSK, EntityType.SLIME)) {
                 check(test, spawnDecision(type, world, pos, EntitySpawnReason.NATURAL) == -1, type + " allowed at night");
             }
-            check(test, spawnDecision(EntityTypes.PILLAGER, world, pos, EntitySpawnReason.PATROL) == -1,
+            check(test, spawnDecision(EntityType.PILLAGER, world, pos, EntitySpawnReason.PATROL) == -1,
                     "patrols bypass the natural filter");
         } finally {
             setTime(world, time);
         }
         var plains = world.registryAccess().lookupOrThrow(Registries.BIOME).getOrThrow(Biomes.PLAINS);
-        var plainsSpawns = plains.value().getAttributes().applyModifier(EnvironmentAttributes.NATURAL_MOB_SPAWNS, MobSpawnSettings.EMPTY);
-        check(test, list.getMobsInCategory(MobCategory.CREATURE).equals(plainsSpawns.getMobsInCategory(MobCategory.CREATURE)),
+        var plainsSpawns = plains.value().getMobSettings();
+        check(test, list.getMobs(MobCategory.CREATURE).equals(plainsSpawns.getMobs(MobCategory.CREATURE)),
                 "Plains animals or their rates changed");
-        check(test, spawnDecision(EntityTypes.COW, world, pos, EntitySpawnReason.NATURAL) == 0, "passive mobs are filtered");
+        check(test, spawnDecision(EntityType.COW, world, pos, EntitySpawnReason.NATURAL) == 0, "passive mobs are filtered");
         BlockPos water = new BlockPos(pos.getX(), 34, pos.getZ());
-        check(test, list.getMobsInCategory(MobCategory.WATER_CREATURE).unwrap().stream().anyMatch(entry -> entry.value().type() == EntityTypes.SQUID)
-                        && placement(EntityTypes.SQUID, world, water), "squid cannot spawn in the ocean");
-        check(test, list.getMobsInCategory(MobCategory.WATER_AMBIENT).unwrap().stream().anyMatch(entry -> entry.value().type() == EntityTypes.SALMON)
-                        && placement(EntityTypes.SALMON, world, water), "salmon cannot spawn in the ocean");
-        check(test, !placement(EntityTypes.SQUID, world, water.atY(39)), "squid can spawn outside water");
+        check(test, list.getMobs(MobCategory.WATER_CREATURE).unwrap().stream().anyMatch(entry -> entry.value().type() == EntityType.SQUID)
+                        && placement(EntityType.SQUID, world, water), "squid cannot spawn in the ocean");
+        check(test, list.getMobs(MobCategory.WATER_AMBIENT).unwrap().stream().anyMatch(entry -> entry.value().type() == EntityType.SALMON)
+                        && placement(EntityType.SALMON, world, water), "salmon cannot spawn in the ocean");
+        check(test, !placement(EntityType.SQUID, world, water.atY(39)), "squid can spawn outside water");
         test.succeed();
     }
 
-    @GameTest(structure = AREA, maxTicks = 2600, environment = "open_daytime_habitat", padding = 16, skyAccess = true)
+    @GameTest(structure = AREA, maxTicks = 2600, environment = "open_daytime_habitat", skyAccess = true)
     public static void openDaytimeHabitat(GameTestHelper test) {
         ServerLevel world = test.getLevel();
         BlockPos start = test.absolutePos(new BlockPos(10, 8, 20)).atY(140);
@@ -174,7 +172,7 @@ public final class BiomeGameTests {
                 if (world.setChunkForced(x, z, true)) forced.add(new ChunkPos(x, z));
             }
         }
-        Runnable restoreChunks = () -> forced.forEach(chunk -> world.setChunkForced(chunk.x(), chunk.z(), false));
+        Runnable restoreChunks = () -> forced.forEach(chunk -> world.setChunkForced(chunk.x, chunk.z, false));
         test.runAfterDelay(2550, restoreChunks);
         test.startSequence().thenWaitUntil(() -> requireActiveChunks(test, forced)).thenExecute(() -> {
             world.setBlockAndUpdate(start.below(), Blocks.GRASS_BLOCK.defaultBlockState());
@@ -193,26 +191,26 @@ public final class BiomeGameTests {
             checkFixtureReady(test, world.getBrightness(LightLayer.BLOCK, lit) > 0, "fixture lamp is not lit");
             checkFixtureReady(test, world.getBrightness(LightLayer.SKY, start) == 15, "daytime fixture lacks full skylight");
         }).thenExecute(() -> {
-            long originalTime = world.getOverworldClockTime();
+            long originalTime = world.getDayTime();
             try {
                 setTime(world, DAY);
-                check(test, placement(EntityTypes.SLIME, world, start), "full sun or high altitude blocks grass slime spawns: "
+                check(test, placement(EntityType.SLIME, world, start), "full sun or high altitude blocks grass slime spawns: "
                         + SkyIslandSpawning.slimeHabitatRejection(world, start));
-                check(test, placement(EntityTypes.SLIME, world, dirt), "dirt slime spawns are blocked");
-                check(test, placement(EntityTypes.COW, world, start), "animals cannot spawn on bright grass");
+                check(test, placement(EntityType.SLIME, world, dirt), "dirt slime spawns are blocked");
+                check(test, placement(EntityType.COW, world, start), "animals cannot spawn on bright grass");
                 for (BlockPos forbidden : List.of(farmland, wood, roof, lit, obstructed)) {
-                    check(test, !placement(EntityTypes.SLIME, world, forbidden), "invalid habitat accepted at " + forbidden);
+                    check(test, !placement(EntityType.SLIME, world, forbidden), "invalid habitat accepted at " + forbidden);
                 }
                 setTime(world, 11999);
-                check(test, placement(EntityTypes.SLIME, world, start), "slime rejected on last daytime tick");
+                check(test, placement(EntityType.SLIME, world, start), "slime rejected on last daytime tick");
                 setTime(world, 12000);
-                check(test, !placement(EntityTypes.SLIME, world, start), "slime accepted at sunset");
+                check(test, !placement(EntityType.SLIME, world, start), "slime accepted at sunset");
                 setTime(world, NIGHT);
-                check(test, !placement(EntityTypes.SLIME, world, start)
-                        && spawnDecision(EntityTypes.SLIME, world, start, EntitySpawnReason.NATURAL) == -1,
+                check(test, !placement(EntityType.SLIME, world, start)
+                        && spawnDecision(EntityType.SLIME, world, start, EntitySpawnReason.NATURAL) == -1,
                         "slime can spawn at night");
                 setTime(world, 24000);
-                check(test, placement(EntityTypes.SLIME, world, start), "slime still rejected at sunrise");
+                check(test, placement(EntityType.SLIME, world, start), "slime still rejected at sunrise");
             } finally {
                 setTime(world, originalTime);
             }
@@ -220,7 +218,7 @@ public final class BiomeGameTests {
         }).thenSucceed();
     }
 
-    @GameTest(structure = AREA, maxTicks = 1000, environment = "natural_slimes_near_each_island_core", padding = 16, skyAccess = true)
+    @GameTest(structure = AREA, maxTicks = 1000, environment = "natural_slimes_near_each_island_core", skyAccess = true)
     public static void naturalSlimesNearEachIslandCore(GameTestHelper test) {
         ServerLevel world = test.getLevel();
         BlockPos starter = IslandEvents.STARTER_CORE;
@@ -240,9 +238,9 @@ public final class BiomeGameTests {
                     int distanceSquared = x * x + z * z;
                     if (distanceSquared >= 30 * 30) continue;
                     BlockPos floor = center.offset(x, 0, z);
-                    ChunkPos chunk = ChunkPos.containing(floor);
+                    ChunkPos chunk = new ChunkPos(floor);
                     if (x >= -16 && x < 16 && z >= -16 && z < 16 && chunks.add(chunk)) {
-                        world.setChunkForced(chunk.x(), chunk.z(), true);
+                        world.setChunkForced(chunk.x, chunk.z, true);
                     }
                     if (i != 0) {
                         var block = footprint.rim(x, z) ? Blocks.STONE_BRICKS : Blocks.DIRT;
@@ -265,13 +263,13 @@ public final class BiomeGameTests {
         }
         test.startSequence().thenWaitUntil(() -> {
             for (Set<ChunkPos> chunks : platforms) {
-                for (var chunk : chunks) checkFixtureReady(test, world.areEntitiesLoaded(chunk.pack()), "island chunks loading");
+                for (var chunk : chunks) checkFixtureReady(test, world.areEntitiesLoaded(chunk.toLong()), "island chunks loading");
             }
         }).thenExecute(() -> {
             var player = fakePlayer(test);
             var savedSpawn = world.getRespawnData().pos();
             float savedAngle = world.getRespawnData().yaw();
-            long savedTime = world.getOverworldClockTime();
+            long savedTime = world.getDayTime();
             world.players().add(player);
             try {
                 setTime(world, DAY);
@@ -289,7 +287,7 @@ public final class BiomeGameTests {
                             spawned.clear();
                             spawned.addAll(world.getEntitiesOfClass(Mob.class,
                                     new AABB(center).inflate(SkyIslandAmbientSpawns.SEARCH_RADIUS),
-                                    mob -> mob.getType() == EntityTypes.SLIME && mob.getSpawnReason() == EntitySpawnReason.NATURAL));
+                                    mob -> mob.getType() == EntityType.SLIME && mob.getSpawnReason() == EntitySpawnReason.NATURAL));
                             check(test, spawned.size() - before <= 2, "more than two slimes spawned in a pulse");
                         }
                         check(test, spawned.size() == SkyIslandAmbientSpawns.SLIME_LIMIT,
@@ -312,7 +310,7 @@ public final class BiomeGameTests {
                 setSpawn(world, savedSpawn, savedAngle);
                 setTime(world, savedTime);
                 for (Set<ChunkPos> chunks : platforms) {
-                    for (ChunkPos chunk : chunks) world.setChunkForced(chunk.x(), chunk.z(), false);
+                    for (ChunkPos chunk : chunks) world.setChunkForced(chunk.x, chunk.z, false);
                 }
             }
         }).thenSucceed();
@@ -320,7 +318,7 @@ public final class BiomeGameTests {
 
     private record Birth(Mob mob, Vec3 position, boolean day) {}
 
-    @GameTest(structure = AREA, maxTicks = 7000, environment = "drowned_spawn_from_server_ticks_below_both_islands", padding = 16, skyAccess = true)
+    @GameTest(structure = AREA, maxTicks = 7000, environment = "drowned_spawn_from_server_ticks_below_both_islands", skyAccess = true)
     public static void drownedSpawnFromServerTicksBelowBothIslands(GameTestHelper test) {
         var world = test.getLevel();
         var starter = IslandEvents.STARTER_CORE;
@@ -330,13 +328,13 @@ public final class BiomeGameTests {
         for (int x = -3; x <= 3; x++) {
             for (int z = -3; z <= 3; z++) {
                 var chunk = new ChunkPos((larger.getX() >> 4) + x, (larger.getZ() >> 4) + z);
-                if (world.setChunkForced(chunk.x(), chunk.z(), true)) forced.add(chunk);
+                if (world.setChunkForced(chunk.x, chunk.z, true)) forced.add(chunk);
             }
         }
         var player = fakePlayer(test);
         var daylight = GameRules.ADVANCE_TIME;
         boolean wasRunning = world.getGameRules().get(daylight);
-        long time = world.getOverworldClockTime();
+        long time = world.getDayTime();
         Difficulty difficulty = world.getDifficulty();
         var births = new ArrayList<Birth>();
         Runnable clearNearbyMonsters = () -> {
@@ -347,7 +345,7 @@ public final class BiomeGameTests {
         };
         var listener = new net.minecraftforge.eventbus.api.listener.EventListener[1];
         Consumer<EntityJoinLevelEvent> observer = event -> {
-            if (event.getLevel() == world && event.getEntity() instanceof Mob mob && mob.getType() == EntityTypes.DROWNED
+            if (event.getLevel() == world && event.getEntity() instanceof Mob mob && mob.getType() == EntityType.DROWNED
                     && mob.getSpawnReason() == EntitySpawnReason.NATURAL) {
                 births.add(new Birth(mob, mob.position(), SkyIslandSpawning.isSlimeDay(world)));
             }
@@ -362,11 +360,11 @@ public final class BiomeGameTests {
             world.getGameRules().set(daylight, wasRunning, world.getServer());
             setTime(world, time);
             world.getServer().setDifficulty(difficulty, true);
-            for (var chunk : forced) world.setChunkForced(chunk.x(), chunk.z(), false);
+            for (var chunk : forced) world.setChunkForced(chunk.x, chunk.z, false);
         };
         test.runAfterDelay(6900, restore);
         var sequence = test.startSequence().thenWaitUntil(() -> {
-            for (var chunk : forced) checkFixtureReady(test, world.areEntitiesLoaded(chunk.pack()), "aquatic chunks loading");
+            for (var chunk : forced) checkFixtureReady(test, world.areEntitiesLoaded(chunk.toLong()), "aquatic chunks loading");
         }).thenExecute(() -> {
             for (int x = footprint.min(); x <= footprint.max(); x++) {
                 for (int z = footprint.min(); z <= footprint.max(); z++) {
@@ -416,7 +414,7 @@ public final class BiomeGameTests {
         }).thenSucceed();
     }
 
-    @GameTest(structure = AREA, maxTicks = 2200, environment = "drowned_respect_darkness_and_independent_limits", padding = 16, skyAccess = true)
+    @GameTest(structure = AREA, maxTicks = 2200, environment = "drowned_respect_darkness_and_independent_limits", skyAccess = true)
     public static void drownedRespectDarknessAndIndependentLimits(GameTestHelper test) {
         var world = test.getLevel();
         var core = IslandEvents.STARTER_CORE;
@@ -427,13 +425,13 @@ public final class BiomeGameTests {
         var dark = core.atY(27).west(10);
         var lamp = lit.east();
         var remote = new BlockPos(384, 29, 384);
-        var remoteChunk = ChunkPos.containing(remote);
-        if (world.setChunkForced(remoteChunk.x(), remoteChunk.z(), true)) forced.add(remoteChunk);
+        var remoteChunk = new ChunkPos(remote);
+        if (world.setChunkForced(remoteChunk.x, remoteChunk.z, true)) forced.add(remoteChunk);
         var water = new AABB(core).inflate(40, 96, 40);
         var land = new AABB(core).inflate(40);
         var rule = GameRules.SPAWN_MOBS;
         boolean wasSpawning = world.getGameRules().get(rule);
-        long originalTime = world.getOverworldClockTime();
+        long originalTime = world.getDayTime();
         Difficulty originalDifficulty = world.getDifficulty();
         world.setBlockAndUpdate(lamp, Blocks.SEA_LANTERN.defaultBlockState());
         test.startSequence().thenWaitUntil(() -> {
@@ -444,22 +442,22 @@ public final class BiomeGameTests {
             var caps = new ArrayList<Mob>();
             world.players().add(player);
             try {
-                world.getEntities(EntityTypes.DROWNED, Entity::isAlive).forEach(Entity::discard);
+                world.getEntities(EntityType.DROWNED, Entity::isAlive).forEach(Entity::discard);
                 world.getEntitiesOfClass(Mob.class, land, mob -> SkyIslandSpawning.isNightMonster(mob.getType()))
                         .forEach(Entity::discard);
                 world.getServer().setDifficulty(Difficulty.HARD, true);
                 for (int phase : List.of(0, DAY, 12000, NIGHT)) {
                     setTime(world, phase);
                     world.updateSkyBrightness();
-                    check(test, placement(EntityTypes.DROWNED, world, dark)
-                                    && spawnDecision(EntityTypes.DROWNED, world, dark, EntitySpawnReason.NATURAL) == 0
-                                    && !placement(EntityTypes.DROWNED, world, lit)
-                                    && spawnDecision(EntityTypes.DROWNED, world, lit, EntitySpawnReason.NATURAL) == -1,
+                    check(test, placement(EntityType.DROWNED, world, dark)
+                                    && spawnDecision(EntityType.DROWNED, world, dark, EntitySpawnReason.NATURAL) == 0
+                                    && !placement(EntityType.DROWNED, world, lit)
+                                    && spawnDecision(EntityType.DROWNED, world, lit, EntitySpawnReason.NATURAL) == -1,
                             "drowned ignored aquatic light rules at time " + phase);
                 }
                 // The remote entities are fixtures to fill the cap, not evidence of natural spawning.
                 for (int i = 0; i < SkyIslandAquaticSpawns.GLOBAL_LIMIT; i++) {
-                    var mob = EntityTypes.DROWNED.create(world, EntitySpawnReason.COMMAND);
+                    var mob = EntityType.DROWNED.create(world, EntitySpawnReason.COMMAND);
                     mob.setPos(remote.getX() + 0.5 + i % 4, remote.getY(), remote.getZ() + 0.5 + i / 4);
                     check(test, world.addFreshEntity(mob), "could not create a global-cap fixture");
                     caps.add(mob);
@@ -467,12 +465,12 @@ public final class BiomeGameTests {
                 for (int pass = 0; pass < 192; pass++) SkyIslandAmbientSpawns.spawnPulse(world);
                 var nightPopulation = world.getEntitiesOfClass(Mob.class, land,
                         mob -> mob.isAlive() && SkyIslandSpawning.isNightMonster(mob.getType()));
-                check(test, world.getEntities(EntityTypes.DROWNED, water, Entity::isAlive).isEmpty()
+                check(test, world.getEntities(EntityType.DROWNED, water, Entity::isAlive).isEmpty()
                                 && nightPopulation.size() == SkyIslandAmbientSpawns.NIGHT_LIMIT,
                         "the global aquatic cap blocked terrestrial spawns or allowed a drowned");
                 caps.forEach(Entity::discard);
                 for (int pass = 0; pass < 192; pass++) SkyIslandAmbientSpawns.spawnPulse(world);
-                var population = world.getEntities(EntityTypes.DROWNED, water, Entity::isAlive);
+                var population = world.getEntities(EntityType.DROWNED, water, Entity::isAlive);
                 check(test, population.size() == Settings.DROWNED_LOCAL_LIMIT.get()
                                 && population.stream().allMatch(mob -> mob.getSpawnReason() == EntitySpawnReason.NATURAL),
                         "terrestrial population blocked drowned or the local drowned cap was exceeded");
@@ -481,14 +479,14 @@ public final class BiomeGameTests {
                 population.forEach(Entity::discard);
                 world.getServer().setDifficulty(Difficulty.PEACEFUL, true);
                 for (int pass = 0; pass < 100; pass++) SkyIslandAmbientSpawns.spawnPulse(world);
-                check(test, world.getEntities(EntityTypes.DROWNED, water, Entity::isAlive).isEmpty(), "drowned in Peaceful");
+                check(test, world.getEntities(EntityType.DROWNED, water, Entity::isAlive).isEmpty(), "drowned in Peaceful");
                 world.getServer().setDifficulty(Difficulty.NORMAL, true);
                 world.getGameRules().set(rule, false, world.getServer());
                 for (int pass = 0; pass < 100; pass++) SkyIslandAmbientSpawns.spawnPulse(world);
-                check(test, world.getEntities(EntityTypes.DROWNED, water, Entity::isAlive).isEmpty(), "drowned with spawning disabled");
+                check(test, world.getEntities(EntityType.DROWNED, water, Entity::isAlive).isEmpty(), "drowned with spawning disabled");
             } finally {
                 caps.forEach(Entity::discard);
-                world.getEntities(EntityTypes.DROWNED, water, Entity::isAlive).forEach(Entity::discard);
+                world.getEntities(EntityType.DROWNED, water, Entity::isAlive).forEach(Entity::discard);
                 world.getEntitiesOfClass(Mob.class, land, mob -> SkyIslandSpawning.isNightMonster(mob.getType()))
                         .forEach(Entity::discard);
                 world.players().remove(player);
@@ -496,18 +494,18 @@ public final class BiomeGameTests {
                 world.getServer().setDifficulty(originalDifficulty, true);
                 setTime(world, originalTime);
                 world.setBlockAndUpdate(lamp, Blocks.WATER.defaultBlockState());
-                forced.forEach(chunk -> world.setChunkForced(chunk.x(), chunk.z(), false));
+                forced.forEach(chunk -> world.setChunkForced(chunk.x, chunk.z, false));
             }
         }).thenSucceed();
     }
 
-    @GameTest(structure = AREA, maxTicks = 2600, environment = "level_one_spawns_from_server_ticks_across_dusk_and_dawn", padding = 16, skyAccess = true)
+    @GameTest(structure = AREA, maxTicks = 2600, environment = "level_one_spawns_from_server_ticks_across_dusk_and_dawn", skyAccess = true)
     public static void levelOneSpawnsFromServerTicksAcrossDuskAndDawn(GameTestHelper test) {
         levelOneSpawnsFromServerTicks(test, GameType.SURVIVAL);
     }
 
     @GameTest(structure = AREA, maxTicks = 2600, environment = "level_one_creative_spawns",
-            padding = 16, skyAccess = true)
+            skyAccess = true)
     public static void levelOneCreativeSpawnsFromServerTicks(GameTestHelper test) {
         levelOneSpawnsFromServerTicks(test, GameType.CREATIVE);
     }
@@ -528,7 +526,7 @@ public final class BiomeGameTests {
                 births.add(new Birth(mob, mob.position(), SkyIslandSpawning.isSlimeDay(world)));
             }
         };
-        long time = world.getOverworldClockTime();
+        long time = world.getDayTime();
         Difficulty difficulty = world.getDifficulty();
         BlockPos spawn = world.getRespawnData().pos();
         float spawnAngle = world.getRespawnData().yaw();
@@ -545,7 +543,7 @@ public final class BiomeGameTests {
             setTime(world, time);
             setSpawn(world, spawn, spawnAngle);
             world.getServer().setDifficulty(difficulty, true);
-            forced.forEach(chunk -> world.setChunkForced(chunk.x(), chunk.z(), false));
+            forced.forEach(chunk -> world.setChunkForced(chunk.x, chunk.z, false));
         };
         test.runAfterDelay(2500, restore);
         test.startSequence().thenWaitUntil(() -> checkFixtureReady(test, world.isPositionEntityTicking(core), "starter is still loading: "
@@ -559,7 +557,7 @@ public final class BiomeGameTests {
                     listener[0] = EntityJoinLevelEvent.BUS.addListener(observer);
                 }).thenWaitUntil(() -> check(test, !births.isEmpty(), "server ticks produced no daytime spawn"))
                 .thenExecute(() -> {
-                    check(test, births.stream().allMatch(birth -> birth.day() && birth.mob().getType() == EntityTypes.SLIME),
+                    check(test, births.stream().allMatch(birth -> birth.day() && birth.mob().getType() == EntityType.SLIME),
                             "daytime spawned a different monster");
                     setTime(world, 12000);
                     check(test, births.get(0).mob().isAlive(), "dusk removed a slime");
@@ -572,7 +570,7 @@ public final class BiomeGameTests {
                         check(test, birth.position().distanceToSqr(feet) >= minimum * minimum
                                 && birth.position().y == 100 && world.getRespawnData().pos().closerToCenterThan(birth.position(), 24),
                                 "wrong starter spawn distance or altitude: " + birth.position());
-                        check(test, birth.day() ? birth.mob().getType() == EntityTypes.SLIME
+                        check(test, birth.day() ? birth.mob().getType() == EntityType.SLIME
                                 : SkyIslandSpawning.isNightMonster(birth.mob().getType()), "phase allowed the wrong species");
                     }
                     setTime(world, 24000);
@@ -584,7 +582,7 @@ public final class BiomeGameTests {
                 }).thenSucceed();
     }
 
-    @GameTest(structure = AREA, maxTicks = 2600, environment = "dark_artificial_floor_can_spawn_night_monsters_until_lit", padding = 16, skyAccess = true)
+    @GameTest(structure = AREA, maxTicks = 2600, environment = "dark_artificial_floor_can_spawn_night_monsters_until_lit", skyAccess = true)
     public static void darkArtificialFloorCanSpawnNightMonstersUntilLit(GameTestHelper test) {
         ServerLevel world = test.getLevel();
         // Separate the room from the test grid so its structures cannot fill the local cap.
@@ -599,12 +597,12 @@ public final class BiomeGameTests {
             }
         }
         var bounds = AABB.encapsulatingFullBlocks(room.offset(-4, 0, -5), room.offset(4, 3, 5));
-        long originalTime = world.getOverworldClockTime();
+        long originalTime = world.getDayTime();
         Runnable cleanup = () -> {
             naturalMonsters(world, new AABB(room).inflate(32)).forEach(Entity::discard);
             world.players().remove(player);
             setTime(world, originalTime);
-            forced.forEach(chunk -> world.setChunkForced(chunk.x(), chunk.z(), false));
+            forced.forEach(chunk -> world.setChunkForced(chunk.x, chunk.z, false));
         };
         test.runAfterDelay(2550, cleanup);
         test.startSequence().thenWaitUntil(() -> requireActiveChunks(test, forced)).thenExecute(() -> {
@@ -627,8 +625,8 @@ public final class BiomeGameTests {
             world.players().add(player);
             setTime(world, NIGHT);
             world.updateSkyBrightness();
-            check(test, SpawnPlacements.isSpawnPositionOk(EntityTypes.ZOMBIE, world, room)
-                    && placement(EntityTypes.ZOMBIE, world, room), "Vanilla rejects the dark room fixture");
+            check(test, SpawnPlacements.isSpawnPositionOk(EntityType.ZOMBIE, world, room)
+                    && placement(EntityType.ZOMBIE, world, room), "Vanilla rejects the dark room fixture");
             world.getRandom().setSeed(60317L);
             for (int i = 0; i < 96 && naturalMonsters(world, bounds).isEmpty(); i++) {
                 SkyIslandAmbientSpawns.spawnPulse(world);
@@ -649,7 +647,7 @@ public final class BiomeGameTests {
                 }).thenSucceed();
     }
 
-    @GameTest(structure = AREA, maxTicks = 2200, environment = "level_one_night_species_and_population_limits", padding = 16, skyAccess = true)
+    @GameTest(structure = AREA, maxTicks = 2200, environment = "level_one_night_species_and_population_limits", skyAccess = true)
     public static void levelOneNightSpeciesAndPopulationLimits(GameTestHelper test) {
         ServerLevel world = test.getLevel();
         BlockPos core = IslandEvents.STARTER_CORE;
@@ -657,11 +655,11 @@ public final class BiomeGameTests {
         var player = fakePlayer(test);
         player.setPos(0.5, 100, 0.5);
         var bounds = new AABB(core).inflate(40);
-        long time = world.getOverworldClockTime();
+        long time = world.getDayTime();
         var difficulty = world.getDifficulty();
         var rule = GameRules.SPAWN_MOBS;
         boolean mobSpawning = world.getGameRules().get(rule);
-        test.runAfterDelay(2150, () -> forced.forEach(chunk -> world.setChunkForced(chunk.x(), chunk.z(), false)));
+        test.runAfterDelay(2150, () -> forced.forEach(chunk -> world.setChunkForced(chunk.x, chunk.z, false)));
         test.startSequence().thenWaitUntil(() -> checkFixtureReady(test, world.isPositionEntityTicking(core), "starter is still loading"))
                 .thenExecute(() -> {
                     var species = new HashSet<EntityType<?>>();
@@ -704,7 +702,7 @@ public final class BiomeGameTests {
                         setTime(world, time);
                         world.getServer().setDifficulty(difficulty, true);
                         world.getGameRules().set(rule, mobSpawning, world.getServer());
-                        forced.forEach(chunk -> world.setChunkForced(chunk.x(), chunk.z(), false));
+                        forced.forEach(chunk -> world.setChunkForced(chunk.x, chunk.z, false));
                     }
                 }).thenSucceed();
     }
@@ -715,32 +713,32 @@ public final class BiomeGameTests {
     }
 
     private static Set<ChunkPos> forceStarterChunks(ServerLevel world) {
-        var center = ChunkPos.containing(IslandEvents.STARTER_CORE);
+        var center = new ChunkPos(IslandEvents.STARTER_CORE);
         var forced = new LinkedHashSet<ChunkPos>();
-        for (int x = center.x() - 1; x <= center.x() + 1; x++) {
-            for (int z = center.z() - 1; z <= center.z() + 1; z++) {
+        for (int x = center.x - 1; x <= center.x + 1; x++) {
+            for (int z = center.z - 1; z <= center.z + 1; z++) {
                 if (world.setChunkForced(x, z, true)) forced.add(new ChunkPos(x, z));
             }
         }
         return forced;
     }
 
-    @GameTest(structure = AREA, maxTicks = 150, environment = "authorized_spawners_and_summons", padding = 16, skyAccess = true)
+    @GameTest(structure = AREA, maxTicks = 150, environment = "authorized_spawners_and_summons", skyAccess = true)
     public static void authorizedSpawnersAndSummons(GameTestHelper test) {
         ServerLevel world = test.getLevel();
         BlockPos base = test.absolutePos(new BlockPos(8, 12, 12));
         var player = fakePlayer(test);
         player.setPos(base.getX(), base.getY() + 3.0, base.getZ());
-        long originalTime = world.getOverworldClockTime();
+        long originalTime = world.getDayTime();
         world.players().add(player);
         try {
             setTime(world, DAY);
-            runSpawner(test, base, EntityTypes.ZOMBIE);
-            runSpawner(test, base.east(6), EntityTypes.SKELETON);
+            runSpawner(test, base, EntityType.ZOMBIE);
+            runSpawner(test, base.east(6), EntityType.SKELETON);
             setTime(world, NIGHT);
-            runSpawner(test, base.east(12), EntityTypes.SLIME);
-            runSpawner(test, base.east(18), EntityTypes.ENDERMAN);
-            runSpawner(test, base.east(40), EntityTypes.DROWNED);
+            runSpawner(test, base.east(12), EntityType.SLIME);
+            runSpawner(test, base.east(18), EntityType.ENDERMAN);
+            runSpawner(test, base.east(40), EntityType.DROWNED);
 
             setTime(world, NIGHT);
             BlockPos eggTarget = base.east(26);
@@ -819,10 +817,10 @@ public final class BiomeGameTests {
     }
 
     private static String chunkStatus(ServerLevel world, BlockPos position) {
-        ChunkPos chunk = ChunkPos.containing(position);
-        return "forced=" + world.getForceLoadedChunks().contains(chunk.pack())
+        ChunkPos chunk = new ChunkPos(position);
+        return "forced=" + world.getForceLoadedChunks().contains(chunk.toLong())
                 + ", ready=" + world.areEntitiesActuallyLoadedAndTicking(chunk)
-                + ", loaded=" + world.areEntitiesLoaded(chunk.pack());
+                + ", loaded=" + world.areEntitiesLoaded(chunk.toLong());
     }
 
     private static void requireActiveChunks(GameTestHelper test, Set<ChunkPos> chunks) {
@@ -839,7 +837,7 @@ public final class BiomeGameTests {
     }
 
     private static void setTime(ServerLevel world, long ticks) {
-        world.clockManager().setTotalTicks(world.dimensionType().defaultClock().orElseThrow(), ticks);
+        world.setDayTime(ticks);
     }
 
     private static void setSpawn(ServerLevel world, BlockPos pos, float yaw) {
@@ -852,7 +850,7 @@ public final class BiomeGameTests {
         world.setBlockAndUpdate(pos, Blocks.SPAWNER.defaultBlockState());
         world.setBlockAndUpdate(target.below(), Blocks.STONE_BRICKS.defaultBlockState());
         world.setBlockAndUpdate(target.above(4), Blocks.STONE_BRICKS.defaultBlockState());
-        if (type == EntityTypes.DROWNED) {
+        if (type == EntityType.DROWNED) {
             world.setBlockAndUpdate(target.below(), Blocks.WATER.defaultBlockState());
             world.setBlockAndUpdate(target, Blocks.WATER.defaultBlockState());
             world.setBlockAndUpdate(target.above(), Blocks.WATER.defaultBlockState());
@@ -889,7 +887,7 @@ public final class BiomeGameTests {
                 "no non-spectator player in spawner range");
         spawner.serverTick(world, pos);
         check(test, !world.getEntities(type, new AABB(target), Entity::isAlive).isEmpty(),
-                type + " spawner failed at time " + world.getOverworldClockTime()
+                type + " spawner failed at time " + world.getDayTime()
                         + ", difficulty " + world.getDifficulty() + ", pos " + target
                         + ", configuration " + configuration);
         world.setBlockAndUpdate(pos, Blocks.AIR.defaultBlockState());
@@ -897,11 +895,11 @@ public final class BiomeGameTests {
 
     static void compareVanillaSlimePopulation(GameTestHelper test) {
         ServerLevel world = test.getLevel();
-        check(test, !SkyIslandSpawning.isSkyIslandSlime(world, EntityTypes.SLIME.create(world, EntitySpawnReason.COMMAND)),
+        check(test, !SkyIslandSpawning.isSkyIslandSlime(world, EntityType.SLIME.create(world, EntitySpawnReason.COMMAND)),
                 "Superflat compatibility applied in the Vanilla world");
-        ChunkPos chunk = comparisonChunk(world, ChunkPos.containing(test.absolutePos(BlockPos.ZERO)));
+        ChunkPos chunk = comparisonChunk(world, new ChunkPos(test.absolutePos(BlockPos.ZERO)));
         BlockPos pos = chunk.getMiddleBlockPosition(39);
-        world.setChunkForced(chunk.x(), chunk.z(), true);
+        world.setChunkForced(chunk.x, chunk.z, true);
         grassPlatform(world, chunk, pos.getY() - 1);
         test.startSequence().thenWaitUntil(() -> {
             checkFixtureReady(test, world.areEntitiesActuallyLoadedAndTicking(chunk), "comparison chunk is still loading: "
@@ -910,7 +908,7 @@ public final class BiomeGameTests {
             var player = fakePlayer(test);
             player.setPos(pos.getX() + 34, pos.getY(), pos.getZ());
             world.players().add(player);
-            long originalTime = world.getOverworldClockTime();
+            long originalTime = world.getDayTime();
             var oldDifficulty = world.getDifficulty();
             List<Mob> spawned = new ArrayList<>();
             try {
@@ -925,7 +923,7 @@ public final class BiomeGameTests {
                 setTime(world, originalTime);
                 world.getServer().setDifficulty(oldDifficulty, true);
                 world.players().remove(player);
-                world.setChunkForced(chunk.x(), chunk.z(), false);
+                world.setChunkForced(chunk.x, chunk.z, false);
             }
         }).thenSucceed();
     }
@@ -933,7 +931,7 @@ public final class BiomeGameTests {
     private static ChunkPos comparisonChunk(ServerLevel world, ChunkPos fixture) {
         for (int x = 0; x < 8; x++) {
             for (int z = 0; z < 8; z++) {
-                var chunk = new ChunkPos(fixture.x() + x, fixture.z() + z);
+                var chunk = new ChunkPos(fixture.x + x, fixture.z + z);
                 if (isSlimeChunk(world, chunk)) return chunk;
             }
         }
@@ -941,7 +939,7 @@ public final class BiomeGameTests {
     }
 
     private static boolean isSlimeChunk(ServerLevel world, ChunkPos chunk) {
-        return WorldgenRandom.seedSlimeChunk(chunk.x(), chunk.z(), world.getSeed(), 987234911L).nextInt(10) == 0;
+        return WorldgenRandom.seedSlimeChunk(chunk.x, chunk.z, world.getSeed(), 987234911L).nextInt(10) == 0;
     }
 
     private static void grassPlatform(ServerLevel world, ChunkPos chunk, int y) {
@@ -956,7 +954,7 @@ public final class BiomeGameTests {
         var chunk = world.getChunkAt(pos);
         for (int attempt = 0; attempt < rounds; attempt++) {
             NaturalSpawner.spawnCategoryForPosition(MobCategory.MONSTER, world, chunk, pos,
-                    (type, spawningWorld, candidate, access) -> type == EntityTypes.SLIME && ChunkPos.containing(candidate).equals(chunk.getPos())
+                    (type, candidate, access) -> type == EntityType.SLIME && new ChunkPos(candidate).equals(chunk.getPos())
                             && spawned.size() < MobCategory.MONSTER.getMaxInstancesPerChunk(),
                     (mob, access) -> spawned.add(mob));
         }

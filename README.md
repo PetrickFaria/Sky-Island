@@ -1,12 +1,12 @@
 # Sky Island
 
-Mod para Minecraft Java Edition 26.4.1 com Forge 68.0.1 e Java 25. A Central da Ilha constrói ilhas cilíndricas de 11 camadas. A superfície de terra tem raio de 15 blocos no nível 1 e de 195 no nível 37. A borda externa de tijolos de pedra acrescenta um bloco ao raio, resultando em diâmetros de 33 a 393 blocos. A interface está disponível em português brasileiro e inglês americano.
+Mod para Minecraft Java Edition 1.21.11 com Forge 61.2.6 e Java 21. A Central da Ilha constrói ilhas cilíndricas de 11 camadas. A superfície de terra tem raio de 15 blocos no nível 1 e de 195 no nível 37. A borda externa de tijolos de pedra acrescenta um bloco ao raio, resultando em diâmetros de 33 a 393 blocos. A interface está disponível em português brasileiro e inglês americano.
 
-A versão para Minecraft 1.19.2 permanece disponível na branch `main` e nos releases `v1.0.x`.
+As versões para Minecraft 1.19.2 e 26.4.1 estão nas branches `main` e `forge-26.4.1`, com releases próprias.
 
 ## Instalação
 
-Coloque `Sky-Island-26.4.1-1.0.1.jar` na pasta `mods` de uma instância com Forge 68.0.1. Use o mesmo JAR no cliente e no servidor dedicado. Para atualizar o mod em um mundo em uso, faça uma cópia do mundo primeiro.
+Coloque `Sky-Island-1.21.11-1.0.0.jar` na pasta `mods` de uma instância com Forge 61.2.6. Use o mesmo JAR no cliente e no servidor dedicado. Para atualizar o mod em um mundo em uso, faça uma cópia primeiro. Esta edição foi feita para mundos do Minecraft 1.21.11. Use o Minecraft 26.4.1 para abrir os mundos salvos naquela versão.
 
 ## Central da Ilha
 
@@ -36,7 +36,7 @@ Ilhas das versões anteriores conservam seu nível e seu território original ao
 
 ## Desenvolvimento
 
-Use Java 25 e o Gradle Wrapper 9.7.1. Em Windows, use `gradlew.bat`.
+Use Java 21 e o Gradle Wrapper 9.5.0. Em Windows, use `gradlew.bat`.
 
 ```sh
 ./gradlew build
@@ -51,7 +51,7 @@ O JAR compilado fica em `build/libs/`. Os testes JUnit cobrem custo, geometria e
 python3 scripts/smoke_server.py /caminho/para/servidor-forge --world conjunto-de-teste
 ```
 
-O workflow de CI executa JUnit e GameTests e gera um artefato com o JAR, o SHA-256 e o commit. Publicar uma tag `forge-26.4.1-v<versão>` executa as verificações antes de criar uma release.
+O workflow de CI executa JUnit e GameTests e gera um artefato com o JAR, o SHA-256 e o commit. Publicar uma tag `forge-1.21.11-v<versão>` executa as verificações antes de criar uma release.
 
 ## Configuração
 

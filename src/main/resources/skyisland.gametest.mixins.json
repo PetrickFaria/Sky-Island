@@ -3,6 +3,6 @@
   "minVersion": "0.8.5",
   "package": "io.github.petrickfaria.skyisland.mixin",
   "compatibilityLevel": "JAVA_21",
-  "mixins": ["BiomeGameTestServerMixin"],
+  "mixins": ["BiomeGameTestServerMixin", "GameTestGridMixin"],
   "injectors": {"defaultRequire": 1}
 }

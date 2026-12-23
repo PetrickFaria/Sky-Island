@@ -60,7 +60,7 @@ final class ExpansionObstacles {
         Map<UUID, ObjectInPath> entities = entitiesInPath(world, island, job, area, Entity::isAlive);
         job.scannedEntities.forEach((id, observation) -> {
             ChunkPos chunk = observation.chunk();
-            if (world.areEntitiesLoaded(chunk.pack()) || entities.containsKey(id) || world.getEntity(id) != null) return;
+            if (world.areEntitiesLoaded(chunk.toLong()) || entities.containsKey(id) || world.getEntity(id) != null) return;
             entities.put(id, observation.obstacle());
         });
         entities.replaceAll((id, entity) -> openCells(entity, job.obstacles));

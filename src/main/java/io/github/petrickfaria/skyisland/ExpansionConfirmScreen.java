@@ -1,6 +1,6 @@
 package io.github.petrickfaria.skyisland;
 
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.MultiLineLabel;
@@ -23,11 +23,11 @@ final class ExpansionConfirmScreen extends Screen {
 
     static void show(ExpansionPackets.Preview preview) {
         Minecraft client = Minecraft.getInstance();
-        IslandScreen parent = client.gui.screen() instanceof ExpansionConfirmScreen previous ? previous.parent
-                : client.gui.screen() instanceof IslandScreen island ? island : null;
+        IslandScreen parent = client.screen instanceof ExpansionConfirmScreen previous ? previous.parent
+                : client.screen instanceof IslandScreen island ? island : null;
         if (parent != null && client.player != null && client.player.containerMenu == parent.getMenu()
                 && parent.getMenu().containerId == preview.menuId()) {
-            client.gui.setScreen(new ExpansionConfirmScreen(parent, preview));
+            client.setScreen(new ExpansionConfirmScreen(parent, preview));
         }
     }
 
@@ -49,7 +49,7 @@ final class ExpansionConfirmScreen extends Screen {
 
     @Override
     public void tick() {
-        if (minecraft.player == null || minecraft.player.containerMenu != parent.getMenu()) minecraft.gui.setScreen(null);
+        if (minecraft.player == null || minecraft.player.containerMenu != parent.getMenu()) minecraft.setScreen(null);
     }
 
     @Override
@@ -64,27 +64,27 @@ final class ExpansionConfirmScreen extends Screen {
 
     private void finish(boolean confirmed) {
         if (minecraft.player == null || minecraft.player.containerMenu != parent.getMenu()) {
-            minecraft.gui.setScreen(null);
+            minecraft.setScreen(null);
             return;
         }
         ExpansionPackets.respond(preview, confirmed);
-        minecraft.gui.setScreen(parent);
+        minecraft.setScreen(parent);
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor graphics) {
-        super.extractRenderState(graphics);
+    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        super.render(graphics, mouseX, mouseY, partialTick);
         graphics.enableScissor(left, listTop, left + panelWidth, height - 39);
-        list.extractRenderState(graphics);
+        list.render(graphics, mouseX, mouseY, partialTick);
         graphics.disableScissor();
-        graphics.centeredText(font, title, width / 2, 12, 0xffffffff);
+        graphics.drawCenteredString(font, title, width / 2, 12, 0xffffffff);
         explanation.visitLines(net.minecraft.client.gui.TextAlignment.CENTER, width / 2, 27, 10, graphics.textRenderer());
-        graphics.text(font, text("current", preview.level(), dimensions(preview.currentDiameter())), left + 6, currentY, 0xffffffff);
-        graphics.text(font, text("next", preview.target(), dimensions(preview.targetDiameter())), left + 6, currentY + 11, 0xffffffff);
-        graphics.text(font, text("occupied", preview.occupied()), left + 6, currentY + 22, 0xffffffff);
-        graphics.text(font, text("obstacles"), left + 6, currentY + 34, 0xffffffa0);
-        Component hovered = list.hoveredLabel(graphics.mouseX(), graphics.mouseY());
-        if (hovered != null) graphics.setTooltipForNextFrame(hovered, graphics.mouseX(), graphics.mouseY());
+        graphics.drawString(font, text("current", preview.level(), dimensions(preview.currentDiameter())), left + 6, currentY, 0xffffffff);
+        graphics.drawString(font, text("next", preview.target(), dimensions(preview.targetDiameter())), left + 6, currentY + 11, 0xffffffff);
+        graphics.drawString(font, text("occupied", preview.occupied()), left + 6, currentY + 22, 0xffffffff);
+        graphics.drawString(font, text("obstacles"), left + 6, currentY + 34, 0xffffffa0);
+        Component hovered = list.hoveredLabel(mouseX, mouseY);
+        if (hovered != null) graphics.setTooltipForNextFrame(hovered, mouseX, mouseY);
     }
 
     private static String dimensions(int size) {
@@ -134,9 +134,9 @@ final class ExpansionConfirmScreen extends Screen {
         }
 
         @Override
-        public void extractContent(GuiGraphicsExtractor graphics, boolean hovered) {
+        public void renderContent(GuiGraphics graphics, int mouseX, int mouseY, boolean hovered, float partialTick) {
             String fitted = font.plainSubstrByWidth(label.getString(), getContentWidth() - 5);
-            graphics.text(font, fitted, getContentX() + 2, getContentY() + 2, color, false);
+            graphics.drawString(font, fitted, getContentX() + 2, getContentY() + 2, color, false);
         }
     }
 }

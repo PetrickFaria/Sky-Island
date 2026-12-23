@@ -4,6 +4,5 @@
   "environment": "skyisland:saved_level33_expands_through37",
   "structure": "skyisland:test_area",
   "max_ticks": 9000,
-  "sky_access": true,
-  "padding": 16
+  "sky_access": true
 }

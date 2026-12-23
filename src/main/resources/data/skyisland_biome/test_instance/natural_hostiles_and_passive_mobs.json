@@ -4,6 +4,5 @@
   "environment": "skyisland_biome:natural_hostiles_and_passive_mobs",
   "structure": "skyisland_biome:test_area",
   "max_ticks": 100,
-  "sky_access": true,
-  "padding": 16
+  "sky_access": true
 }

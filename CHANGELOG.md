@@ -1,5 +1,11 @@
 # Changelog
 
+## Minecraft 1.21.11 / Sky Island 1.0.0
+
+- Primeira versão para Forge 61.2.6 e Java 21, baseada no Sky Island 1.0.1 para Minecraft 26.4.1.
+- A Central conserva suas texturas, seus rótulos sem sombra, o armazenamento, a prévia de obstáculos e a expansão gradual até o nível 37.
+- O mundo Sky Island mantém seu bioma, a água verde, a ilha inicial e as taxas de geração de slimes, monstros noturnos e Afogados.
+
 ## Minecraft 26.4.1 / Sky Island 1.0.1
 
 - Os rótulos da Central da Ilha agora usam a fonte padrão sem sombra sobre o fundo claro, como nos inventários do Minecraft. As posições, os tamanhos e as cores foram preservados.

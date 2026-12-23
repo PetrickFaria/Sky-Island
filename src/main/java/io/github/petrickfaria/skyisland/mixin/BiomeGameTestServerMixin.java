@@ -15,16 +15,20 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 
 @Mixin(GameTestServer.class)
 abstract class BiomeGameTestServerMixin {
-    @Redirect(method = "lambda$create$1", at = @At(value = "INVOKE",
+    @Redirect(method = "lambda$create$0", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/core/HolderLookup$RegistryLookup;getOrThrow(Lnet/minecraft/resources/ResourceKey;)Lnet/minecraft/core/Holder$Reference;"))
     private static Holder.Reference<WorldPreset> skyisland$useSkyIslandPreset(
-            HolderLookup.RegistryLookup<WorldPreset> presets, ResourceKey<WorldPreset> ignored) {
-        return presets.getOrThrow(ResourceKey.create(Registries.WORLD_PRESET,
-                Identifier.fromNamespaceAndPath("skyisland", "sky_island")));
+            HolderLookup.RegistryLookup<WorldPreset> presets, ResourceKey<WorldPreset> selected) {
+        return presets.getOrThrow(skyBiomeSuite() ? ResourceKey.create(Registries.WORLD_PRESET,
+                Identifier.fromNamespaceAndPath("skyisland", "sky_island")) : selected);
     }
 
     @ModifyVariable(method = "startTests", at = @At("STORE"), ordinal = 0)
-    private BlockPos skyisland$placeFixturesAboveOcean(BlockPos ignored) {
-        return new BlockPos(1600, 100, 1600);
+    private BlockPos skyisland$placeFixturesAboveOcean(BlockPos original) {
+        return skyBiomeSuite() ? new BlockPos(1600, 100, 1600) : original;
+    }
+
+    private static boolean skyBiomeSuite() {
+        return "skyisland_biome".equals(System.getProperty("forge.enabledGameTestNamespaces"));
     }
 }
