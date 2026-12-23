@@ -31,7 +31,7 @@ jobs:
           set -o pipefail
           mkdir -p run/gameTestServer
           ./gradlew runGameTestServer 2>&1 | tee run/gameTestServer/ci.log
-          grep -F 'All 16 required tests passed' run/gameTestServer/ci.log
+          grep -F 'All 18 required tests passed' run/gameTestServer/ci.log
       - name: Run Sky Island biome GameTests
         if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
         shell: bash

@@ -6,7 +6,7 @@ As edições Forge mantêm releases próprias nas branches `main` (Minecraft 1.1
 
 ## Instalação
 
-Coloque `Sky-Island-1.21.11-neoforge-1.0.1.jar` na pasta `mods` de uma instância com NeoForge 21.11.48. Use o mesmo JAR no cliente e no servidor dedicado. Para atualizar o mod em um mundo em uso, faça uma cópia primeiro. Esta edição foi feita para mundos do Minecraft 1.21.11. Use o Minecraft 26.4.1 para abrir os mundos salvos naquela versão.
+Coloque `Sky-Island-1.21.11-neoforge-1.0.2.jar` na pasta `mods` de uma instância com NeoForge 21.11.48. Use o mesmo JAR no cliente e no servidor dedicado. Para atualizar o mod em um mundo em uso, faça uma cópia primeiro. Esta edição foi feita para mundos do Minecraft 1.21.11. Use o Minecraft 26.4.1 para abrir os mundos salvos naquela versão.
 
 ## Central da Ilha
 
@@ -14,7 +14,7 @@ Coloque `Sky-Island-1.21.11-neoforge-1.0.1.jar` na pasta `mods` de uma instânci
 - Posicione a Central onde a superfície deverá ficar. Deixe livres a área circular de 33 blocos de diâmetro e as dez camadas abaixo. A Central começará no nível 0.
 - Abra a interface com o botão direito. Insira terra e tijolos de pedra diretamente, com Shift ou por funis. Use **Depositar XP** quando possuir todos os níveis que faltam. A ativação e cada expansão custam 5 níveis de XP. A ativação exige 100 blocos de terra e 25 tijolos de pedra. Cada nível acrescenta 50 terras e 25 tijolos ao próximo custo. Cada slot mostra quanto falta, aceita só essa quantidade e fica colorido quando o material está pronto.
 - A Central verifica o terreno e o território. Depois que a verificação liberar o botão, clique em **Ativar Ilha** ou **Expandir Ilha**. Uma expansão regular aumenta o raio em cinco blocos, um bloco por etapa separada por pelo menos 50 ticks. O carregamento de chunks e o limite de blocos por tick podem prolongar uma etapa. Durante a expansão a Central mantém a borda antiga até a etapa final e preserva os blocos e escavações da área antiga.
-- No modo Criativo, a Central libera a ativação e a expansão gratuitamente. O servidor usa o modo de jogo atual na autorização. Confirmações de obstáculos, território e etapas de construção também se aplicam ao Criativo.
+- No modo Criativo, a Central libera a ativação e a expansão gratuitamente. Em uma ilha ativa, clique com o botão esquerdo para avançar um nível, com o direito para avançar até cinco níveis ou com Shift + clique esquerdo para ir ao nível 37. Um salto prepara todo o destino em uma única vistoria, com um mínimo de 100 ticks (5 segundos a 20 TPS). O carregamento de chunks pode prolongar essa vistoria. A obra continua em anéis e exige confirmação quando encontra obstáculos. O servidor verifica o modo de jogo e o território até a autorização.
 - Se houver obstáculos na expansão, a Central mostra os níveis, as dimensões e as contagens por tipo de bloco ou entidade. **Cancelar** volta à Central com os recursos no depósito. **Confirmar Expansão** revalida a área e, com a aprovação atualizada, reserva o custo normal. A construção deixa livres as posições ocupadas por blocos ou entidades, inclusive os que aparecerem durante a obra. As regras de território continuam valendo.
 - Para mover a Central, confirme **Desvincular** e quebre o bloco. O item que guarda os recursos contém uma referência de uso único ao armazenamento daquele mundo. Para voltar a gerenciar a ilha, coloque uma Central na coordenada original e pressione **Revincular**.
 

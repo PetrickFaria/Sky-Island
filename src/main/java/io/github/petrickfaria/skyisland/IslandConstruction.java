@@ -7,7 +7,10 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 
+import com.mojang.logging.LogUtils;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.core.particles.ParticleTypes;
@@ -16,6 +19,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.Util;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
@@ -48,8 +52,8 @@ final class IslandConstruction {
 
     static void prepare(ServerLevel level, IslandData data, IslandData.Island island, boolean creative) {
         var job = island.job;
-        if (job != null && !job.ready) return;
-        Status state = siteRequirements(level, data, island);
+        if (job != null && (job.rapid || !job.ready)) return;
+        Status state = siteRequirements(level, data, island, island.next());
         if (state == Status.READY) {
             if (job == null && !creative) {
                 state = materialStatus(island, costs(island));
@@ -66,17 +70,47 @@ final class IslandConstruction {
                 }
                 island.obstruction = null;
             }
-            if (!hasBuildSlot(data)) state = Status.BUSY;
+            if (!hasBuildSlot(data, island)) state = Status.BUSY;
             else if (job == null) {
-                data.beginCheck(island);
-                island.job.checkStartedAt = level.getServer().getTickCount();
-                if (island.level > 0) island.job.preparation = new ExpansionPreparation(island);
+                beginCheck(level, data, island, island.next(), false);
                 state = Status.CHECKING;
             }
         } else if (job != null) {
             cancelCheck(level, data, island);
         }
         island.status = state;
+    }
+
+    static Status startCreativeExpansion(ServerLevel world, IslandData data, IslandData.Island island, int target) {
+        var job = island.job;
+        if (job != null && (job.rapid || job.authorized)) return Status.BUSY;
+        Status status = siteRequirements(world, data, island, target);
+        if (status != Status.READY) return status;
+        if (!hasBuildSlot(data, island)) return Status.BUSY;
+        if (job != null) cancelCheck(world, data, island);
+        beginCheck(world, data, island, target, true);
+        island.status = Status.CHECKING;
+        return Status.READY;
+    }
+
+    private static void beginCheck(ServerLevel world, IslandData data, IslandData.Island island, int target,
+                                   boolean rapid) {
+        data.beginCheck(island, target, rapid);
+        var job = island.job;
+        job.checkStartedAt = world.getServer().getTickCount();
+        if (island.level == 0) return;
+        if (job.plan.large()) {
+            prepareGeometry(island.address.core(), job, true);
+        } else {
+            job.cells = job.plan.cells();
+            job.preparation = new ExpansionPreparation(island.address.core(), job.cells);
+        }
+    }
+
+    private static void prepareGeometry(BlockPos center, IslandData.Job job, boolean inspect) {
+        var plan = job.plan;
+        job.geometry = CompletableFuture.supplyAsync(() -> ExpansionPreparation.Geometry.create(center, plan, inspect),
+                Util.backgroundExecutor());
     }
 
     static boolean request(ServerLevel level, IslandData data, IslandData.Island island) {
@@ -92,8 +126,20 @@ final class IslandConstruction {
                                              boolean creative) {
         prepare(level, data, island, creative);
         var job = island.job;
-        if (job == null || !job.ready || statusFor(island, creative) != Status.READY) return null;
+        if (job == null || job.rapid || !job.ready || statusFor(island, creative) != Status.READY) return null;
         return ExpansionObstacles.inspect(level, island, job);
+    }
+
+    static ExpansionObstacles.Snapshot reviewCreativeExpansion(ServerLevel world, IslandData data, IslandData.Island island) {
+        var job = island.job;
+        if (job == null || !job.rapid || !job.ready) return null;
+        Status status = siteRequirements(world, data, island, job.target);
+        if (status == Status.READY && !hasBuildSlot(data, island)) status = Status.BUSY;
+        if (status != Status.READY) {
+            blocked(data, island, status, 0, world);
+            return null;
+        }
+        return ExpansionObstacles.inspect(world, island, job);
     }
 
     static boolean request(ServerLevel level, IslandData data, IslandData.Island island,
@@ -118,26 +164,27 @@ final class IslandConstruction {
                 && island.rim.get(new IslandShape.Cell(offset.getX(), 0, offset.getZ(), Material.OLD_RIM, 0).rimIndex());
     }
 
-    private static boolean hasBuildSlot(IslandData data) {
-        return data.islands().stream().filter(other -> other.job != null && !other.job.ready).count()
+    private static boolean hasBuildSlot(IslandData data, IslandData.Island island) {
+        return data.islands().stream().filter(other -> other != island && other.job != null && !other.job.ready).count()
                 < Settings.JOBS.get();
     }
 
     static void cancelCheck(ServerLevel level, IslandData data, IslandData.Island island) {
         releaseTicket(level, island);
+        if (island.job.geometry != null) island.job.geometry.cancel(false);
         data.endCheck(island);
         island.job = null;
     }
 
-    private static Status siteRequirements(ServerLevel world, IslandData data, IslandData.Island island) {
+    private static Status siteRequirements(ServerLevel world, IslandData data, IslandData.Island island, int targetLevel) {
         if (island.level >= IslandShape.MAX_LEVEL) return Status.MAX;
         if (island.level != 0 && !island.linked) return Status.DETACHED;
         if (!world.getBlockState(island.address.core()).is(SkyIsland.CORE.get())) return Status.MISSING_CORE;
-        var target = IslandShape.footprint(island.next());
+        var target = IslandShape.footprint(targetLevel);
         BlockPos center = island.address.core();
         if (!valid(world, center.offset(target.min(), 1 - IslandShape.HEIGHT, target.min()))
                 || !valid(world, center.offset(target.max(), 0, target.max()))) return Status.LIMITS;
-        if (data.conflicts(island, island.next())) return Status.TERRITORY;
+        if (data.conflicts(island, targetLevel)) return Status.TERRITORY;
         return Status.READY;
     }
 
@@ -157,8 +204,27 @@ final class IslandConstruction {
         var active = new ArrayList<IslandData.Island>();
         var preparing = new ArrayList<IslandData.Island>();
         for (IslandData.Island island : data.islands()) {
-            if (island.job == null || island.job.ready) continue;
-            if (island.job.preparation == null) active.add(island);
+            if (island.job == null || island.job.ready || island.job.nextRetry > server.getTickCount()) continue;
+            var job = island.job;
+            if (job.cells == null && job.plan.large() && job.geometry == null) {
+                prepareGeometry(island.address.core(), job, !job.authorized && island.level != 0);
+            }
+            if (job.geometry != null) {
+                if (!job.geometry.isDone()) continue;
+                try {
+                    var geometry = job.geometry.join();
+                    job.cells = geometry.cells();
+                    job.preparation = geometry.preparation();
+                } catch (CompletionException e) {
+                    LogUtils.getLogger().error("Could not prepare island expansion at {}", island.address.core(), e);
+                    ServerLevel world = server.getLevel(ResourceKey.create(Registries.DIMENSION, island.address.dimension()));
+                    job.geometry = null;
+                    if (world != null) blocked(data, island, Status.LIMITS, 0, world);
+                    continue;
+                }
+                job.geometry = null;
+            }
+            if (job.preparation == null) active.add(island);
             else preparing.add(island);
         }
         if (active.isEmpty() && preparing.isEmpty()) return;
@@ -167,7 +233,7 @@ final class IslandConstruction {
         if (server.getTickCount() % Settings.INTERVAL.get() == 0) {
             advanceJobs(server, data, active, Settings.BLOCKS.get(), first, requests);
         }
-        advanceJobs(server, data, preparing, ExpansionPreparation.CELLS_PER_TICK, first, requests);
+        advanceJobs(server, data, preparing, ExpansionPreparation.WORK_PER_TICK, first, requests);
     }
 
     private static void advanceJobs(MinecraftServer server, IslandData data, List<IslandData.Island> active, int budget,
@@ -201,7 +267,7 @@ final class IslandConstruction {
                                Set<ChunkRequest> requests) {
         BlockPos center = island.address.core();
         IslandData.Job job = island.job;
-        List<IslandShape.Cell> plan = job.plan.cells();
+        List<IslandShape.Cell> plan = cells(job);
         long now = world.getGameTime();
         if (job.authorized && now < job.stageAt) return 0;
         if (world.hasChunkAt(center) && !world.getBlockState(center).is(SkyIsland.CORE.get())) {
@@ -317,7 +383,7 @@ final class IslandConstruction {
             island.rim.and(job.reusable);
             data.setDirty();
         }
-        Status result = siteRequirements(world, data, island);
+        Status result = siteRequirements(world, data, island, job.target);
         if (result != Status.READY) {
             blocked(data, island, result, 0, world);
             return;
@@ -350,6 +416,11 @@ final class IslandConstruction {
         island.status = Status.BUILDING;
         data.setDirty();
         effects(world, island.address.core(), false);
+    }
+
+    static List<IslandShape.Cell> cells(IslandData.Job job) {
+        if (job.cells == null) job.cells = job.plan.cells();
+        return job.cells;
     }
 
     private static Status place(ServerLevel world, IslandData.Island island, IslandData.Job job,

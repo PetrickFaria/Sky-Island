@@ -28,6 +28,7 @@ import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.HopperBlockEntity;
 import net.minecraft.world.level.material.PushReaction;
@@ -936,6 +937,143 @@ public final class IslandGameTests {
                             && !menu.clickMenuButton(player, IslandMenu.EXPAND), "Creative bypassed the maximum level");
                     island.level = 3;
                 }).thenSucceed();
+    }
+
+    public static void creativeExpansionShortcutsValidateTargetAndMode(GameTestHelper test) {
+        var world = test.getLevel();
+        var data = IslandData.get(world.getServer());
+        var pos = new BlockPos(4096, 100, 4096);
+        var island = core(world, pos);
+        island.level = 10;
+        island.linked = true;
+        IslandCoreBlock.setLocked(world, pos, true);
+        fund(island);
+        var actor = player(test, pos);
+        var menu = new IslandMenu(1, actor.getInventory(), pos, (IslandCoreEntity) world.getBlockEntity(pos));
+        var original = island.job;
+        check(test, !menu.clickMenuButton(actor, IslandMenu.EXPAND_FIVE)
+                        && !menu.clickMenuButton(actor, IslandMenu.EXPAND_MAX)
+                        && island.job == original && island.xp == 5,
+                "Survival accepted a rapid action or disturbed the funded next level");
+        actor.getAbilities().instabuild = true;
+        var neighbor = data.ensure(world, pos.east(109));
+        neighbor.level = 1;
+        check(test, !data.conflicts(island, 11) && data.conflicts(island, 15)
+                        && !menu.clickMenuButton(actor, IslandMenu.EXPAND_FIVE) && island.job == original
+                        && menu.get(IslandMenu.Field.STATUS) == IslandData.Status.TERRITORY.ordinal(),
+                "the requested territory was not checked independently of the next level");
+        neighbor.level = 0;
+        check(test, menu.clickMenuButton(actor, IslandMenu.EXPAND_FIVE)
+                        && island.job.target == 15 && island.job != original
+                        && !menu.clickMenuButton(actor, IslandMenu.EXPAND_MAX),
+                "right-click did not select five levels or a second request replaced it");
+        actor.getAbilities().instabuild = false;
+        menu.broadcastChanges();
+        check(test, island.job != null && island.job.target == 11 && !island.job.rapid
+                        && !island.job.authorized && island.xp == 5,
+                "losing Creative did not cancel the rapid request");
+        menu.removed(actor);
+        IslandConstruction.cancelCheck(world, data, island);
+        island.level = 35;
+        actor.getAbilities().instabuild = true;
+        var forced = forceFootprint(world, pos, IslandShape.MAX_RADIUS);
+        check(test, menu.clickMenuButton(actor, IslandMenu.EXPAND_FIVE) && island.job.target == 37,
+                "right-click did not clamp level 35 to 37");
+        var job = island.job;
+        test.startSequence().thenWaitUntil(() -> {
+            menu.broadcastChanges();
+            check(test, island.job == job && job.authorized, "the clamped expansion did not start");
+        }).thenWaitUntil(() -> check(test, island.level == 37, "the clamped expansion did not finish"))
+                .thenExecute(() -> {
+                    check(test, !menu.clickMenuButton(actor, IslandMenu.EXPAND_FIVE)
+                                    && island.job == null && island.xp == 5,
+                            "rapid expansion exceeded level 37 or charged XP");
+                    forced.forEach(chunk -> world.setChunkForced(chunk.x, chunk.z, false));
+                }).thenSucceed();
+    }
+
+    public static void directCreativeExpansionResumesToMaximum(GameTestHelper test) {
+        var world = test.getLevel();
+        var data = IslandData.get(world.getServer());
+        var center = new BlockPos(8192, 100, 8192);
+        var forced = forceFootprint(world, center, IslandShape.MAX_RADIUS);
+        IslandConstruction.generateStarter(world, data, center);
+        var island = data.find(world, center);
+        island.xp = 12;
+        island.dirt = 123;
+        island.bricks = 9;
+        var actor = player(test, center);
+        actor.getAbilities().instabuild = true;
+        var menu = new IslandMenu(1, actor.getInventory(), center, (IslandCoreEntity) world.getBlockEntity(center));
+        var obstacle = center.east(180);
+        var preservedRim = center.south(16);
+        world.setBlockAndUpdate(obstacle, Blocks.GLASS.defaultBlockState());
+        world.setBlockAndUpdate(preservedRim, Blocks.OBSIDIAN.defaultBlockState());
+        check(test, menu.clickMenuButton(actor, IslandMenu.EXPAND_MAX) && island.job.target == 37,
+                "Shift-click did not select level 37 from level 1");
+        var job = island.job;
+        long[] startedAt = {0};
+        test.startSequence().thenWaitUntil(() -> {
+            menu.broadcastChanges();
+            check(test, menu.expansionPreview(island) != null, "the full-size obstacle preview was not offered");
+        }).thenExecute(() -> {
+            int preparation = world.getServer().getTickCount() - job.checkStartedAt;
+            var preview = menu.expansionPreview(island);
+            check(test, island.job == job && !job.authorized && preparation >= ExpansionPreparation.MIN_TICKS
+                            && preview.level() == 1 && preview.target() == 37 && preview.targetDiameter() == 393
+                            && preview.rows().contains(new ExpansionObstacles.Row(Blocks.GLASS.getDescriptionId(), false, 1)),
+                    "the rapid job skipped the preparation or failed to preview distant obstacles");
+            check(test, menu.respondToExpansion(actor, preview.revision(), true) && job.authorized
+                            && !menu.clickMenuButton(actor, IslandMenu.EXPAND_FIVE),
+                    "confirmation did not authorize exactly one job");
+            startedAt[0] = world.getGameTime();
+            com.mojang.logging.LogUtils.getLogger().info("Direct expansion 1 to 37 prepared {} cells in {} ticks",
+                    job.cells.size(), preparation);
+        }).thenWaitUntil(() -> check(test, job.cursor > 10_000, "no intermediate construction progress"))
+                .thenExecute(() -> {
+                    check(test, island.level == 1 && world.getBlockState(center.east(16)).is(Blocks.STONE_BRICKS),
+                            "an intermediate level or rim was committed early");
+                    IslandConstruction.releaseTicket(world, island);
+                    var restored = IslandData.load(data.save(new net.minecraft.nbt.CompoundTag()));
+                    var saved = restored.find(world, center);
+                    check(test, saved.level == 1 && saved.job.authorized && saved.job.target == 37
+                                    && saved.job.cursor == job.cursor && saved.job.stageAt == job.stageAt
+                                    && saved.territory().diameter() == 393,
+                            "the saved job lost its target, cursor, delay or territory");
+                    world.getDataStorage().set(IslandData.TYPE, restored);
+                }).thenWaitUntil(() -> {
+                    var current = IslandData.get(world.getServer()).find(world, center);
+                    check(test, current.level == 37, "the saved rapid expansion did not reach level 37");
+                }).thenExecute(() -> {
+                    var finished = IslandData.get(world.getServer()).find(world, center);
+                    checkEdges(test, world, center, 195);
+                    check(test, finished.job == null && finished.footprint().diameter() == 393
+                                    && world.getBlockState(obstacle).is(Blocks.GLASS)
+                                    && world.getBlockState(preservedRim).is(Blocks.OBSIDIAN)
+                                    && world.getBlockState(center.east(16)).is(Blocks.DIRT)
+                                    && world.getBlockState(center.east(196).below(10)).is(Blocks.STONE_BRICKS)
+                                    && finished.xp == 12 && finished.dirt == 123 && finished.bricks == 9,
+                            "the resumed build damaged the shape, deposits or player blocks");
+                    com.mojang.logging.LogUtils.getLogger().info("Direct expansion 1 to 37 finished in {} construction ticks",
+                            world.getGameTime() - startedAt[0]);
+                    forced.forEach(chunk -> world.setChunkForced(chunk.x, chunk.z, false));
+                }).thenSucceed();
+    }
+
+    private static Set<ChunkPos> forceFootprint(ServerLevel world, BlockPos pos, int radius) {
+        var forced = new HashSet<ChunkPos>();
+        var shape = new IslandShape.Footprint(radius * 2 + 1, IslandShape.CURRENT_LAYOUT);
+        for (int x = (pos.getX() - radius) >> 4; x <= (pos.getX() + radius) >> 4; x++) {
+            for (int z = (pos.getZ() - radius) >> 4; z <= (pos.getZ() + radius) >> 4; z++) {
+                var chunk = new ChunkPos(x, z);
+                int nearX = net.minecraft.util.Mth.clamp(pos.getX(), chunk.getMinBlockX(), chunk.getMaxBlockX());
+                int nearZ = net.minecraft.util.Mth.clamp(pos.getZ(), chunk.getMinBlockZ(), chunk.getMaxBlockZ());
+                if (shape.fits(nearX - pos.getX(), nearZ - pos.getZ()) && world.setChunkForced(x, z, true)) {
+                    forced.add(chunk);
+                }
+            }
+        }
+        return forced;
     }
 
     public static void migratedIslandsPreserveOriginalBoundsAndExpandFromTheirActualEdges(GameTestHelper test) {

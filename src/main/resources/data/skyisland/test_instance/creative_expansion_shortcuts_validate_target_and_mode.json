@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:function",
+  "function": "skyisland:creative_expansion_shortcuts_validate_target_and_mode",
+  "environment": "skyisland:creative_expansion_shortcuts_validate_target_and_mode",
+  "structure": "skyisland:test_area",
+  "max_ticks": 8500,
+  "sky_access": true
+}

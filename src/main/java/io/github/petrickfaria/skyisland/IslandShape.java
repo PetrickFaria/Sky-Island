@@ -94,11 +94,16 @@ final class IslandShape {
         }
 
         List<Cell> cells() {
+            if (large()) return createPlan(this);
             synchronized (PLANS) {
                 List<Cell> cells = PLANS.computeIfAbsent(this, IslandShape::createPlan);
                 if (PLANS.size() > 8) PLANS.remove(PLANS.keySet().iterator().next());
                 return cells;
             }
+        }
+
+        boolean large() {
+            return target.diameter() - source.diameter() > 40;
         }
     }
 

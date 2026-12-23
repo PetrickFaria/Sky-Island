@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.2 — Minecraft 1.21.11 / NeoForge
+
+- O botão Expandir Ilha no Criativo oferece +1 nível no clique esquerdo, até +5 no clique direito e nível 37 com Shift + clique esquerdo. O tooltip mostra os atalhos.
+- Os saltos usam uma vistoria para todo o destino e mantêm as proteções, a construção gradual e a retomada após salvar.
+
 ## 1.0.1 — Minecraft 1.21.11 / NeoForge
 
 - Triplica as rodadas de geração natural dos afogados. A chance configurada é aplicada três vezes a cada 100 ticks.

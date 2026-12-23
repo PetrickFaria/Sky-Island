@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:function",
+  "function": "skyisland:direct_creative_expansion_resumes_to_maximum",
+  "environment": "skyisland:direct_creative_expansion_resumes_to_maximum",
+  "structure": "skyisland:test_area",
+  "max_ticks": 30000,
+  "sky_access": true
+}

@@ -19,6 +19,10 @@ public final class SkyIslandGameTestFunctions {
                     IslandGameTests::concurrentReservationsAndOccupiedSpace);
             registry.register(Identifier.fromNamespaceAndPath("skyisland", "creative_expansion_checks_current_mode_and_preserves_deposits"),
                     IslandGameTests::creativeExpansionChecksCurrentModeAndPreservesDeposits);
+            registry.register(Identifier.fromNamespaceAndPath("skyisland", "creative_expansion_shortcuts_validate_target_and_mode"),
+                    IslandGameTests::creativeExpansionShortcutsValidateTargetAndMode);
+            registry.register(Identifier.fromNamespaceAndPath("skyisland", "direct_creative_expansion_resumes_to_maximum"),
+                    IslandGameTests::directCreativeExpansionResumesToMaximum);
             registry.register(Identifier.fromNamespaceAndPath("skyisland", "dynamic_material_capacity_and_remainders"),
                     IslandGameTests::dynamicMaterialCapacityAndRemainders);
             registry.register(Identifier.fromNamespaceAndPath("skyisland", "expansion_button_requires_completed_site_check"),

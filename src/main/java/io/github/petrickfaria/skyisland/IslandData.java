@@ -7,6 +7,7 @@ import java.util.BitSet;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -83,12 +84,14 @@ final class IslandData extends SavedData {
     static final class Job {
         final int target;
         final IslandShape.Plan plan;
-        boolean ready, authorized;
+        boolean ready, authorized, rapid;
         boolean legacyMaterials;
         int cursor, dirt, bricks, xp;
         long stageAt;
         ChunkPos ticket;
         ExpansionPreparation preparation;
+        List<IslandShape.Cell> cells;
+        java.util.concurrent.CompletableFuture<ExpansionPreparation.Geometry> geometry;
         int checkStartedAt;
         long nextRetry;
         BitSet reusable = new BitSet();
@@ -142,8 +145,9 @@ final class IslandData extends SavedData {
     Collection<Island> islands() { return islands.values(); }
     Island find(ServerLevel level, BlockPos pos) { return islands.get(Address.at(level, pos)); }
 
-    void beginCheck(Island island) {
-        island.job = new Job(island, island.next(), IslandShape.CURRENT_LAYOUT);
+    void beginCheck(Island island, int target, boolean rapid) {
+        island.job = new Job(island, target, IslandShape.CURRENT_LAYOUT);
+        island.job.rapid = rapid;
         checking.add(island);
     }
 

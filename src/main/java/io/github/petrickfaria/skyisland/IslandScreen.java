@@ -7,6 +7,7 @@ import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.ConfirmScreen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Inventory;
@@ -17,6 +18,7 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
 import net.neoforged.neoforge.client.event.RegisterSpriteSourcesEvent;
 import net.neoforged.neoforge.client.network.event.RegisterClientPayloadHandlersEvent;
+import org.lwjgl.glfw.GLFW;
 
 import static io.github.petrickfaria.skyisland.IslandMenu.Field;
 
@@ -70,6 +72,28 @@ public final class IslandScreen extends AbstractContainerScreen<IslandMenu> {
         if (minecraft != null && minecraft.gameMode != null) {
             minecraft.gameMode.handleInventoryButtonClick(menu.containerId, id);
         }
+    }
+
+    @Override
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        if (creative() && menu.get(Field.LEVEL) > 0 && hoveringExpand(event.x(), event.y())) {
+            boolean right = event.button() == GLFW.GLFW_MOUSE_BUTTON_RIGHT;
+            boolean shiftLeft = event.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT
+                    && (event.modifiers() & GLFW.GLFW_MOD_SHIFT) != 0;
+            if (right || shiftLeft) {
+                if ((menu.get(Field.FLAGS) & IslandMenu.CAN_REQUEST_RAPID) != 0) {
+                    expand.playDownSound(minecraft.getSoundManager());
+                    click(right ? IslandMenu.EXPAND_FIVE : IslandMenu.EXPAND_MAX);
+                }
+                return true;
+            }
+        }
+        return super.mouseClicked(event, doubleClick);
+    }
+
+    private boolean hoveringExpand(double x, double y) {
+        return isHovering(expand.getX() - leftPos, expand.getY() - topPos,
+                expand.getWidth(), expand.getHeight(), x, y);
     }
 
     private void link() {
@@ -183,6 +207,9 @@ public final class IslandScreen extends AbstractContainerScreen<IslandMenu> {
             } else if (remaining > 0) {
                 graphics.setTooltipForNextFrame(tr(playerXp() < remaining ? "tooltip.xp_short" : "tooltip.xp", remaining), mouseX, mouseY);
             }
+        } else if (creative() && menu.get(Field.LEVEL) > 0 && hoveringExpand(mouseX, mouseY)) {
+            graphics.setComponentTooltipForNextFrame(font, List.of(tr("tooltip.expand_one"), tr("tooltip.expand_five"),
+                    tr("tooltip.expand_max")), mouseX, mouseY);
         } else if (hoveringMaterial(0, mouseX, mouseY)) {
             materialTooltip(graphics, 0, mouseX, mouseY);
         } else if (hoveringMaterial(1, mouseX, mouseY)) {
