@@ -114,9 +114,13 @@ final class IslandCoreEntity extends BlockEntity implements MenuProvider {
 
         @Override
         public long getCapacityAsLong(int slot, ItemResource resource) {
-            if (!isValid(slot, resource)) return 0;
+            if (slot < 0 || slot >= size() || !Settings.HOPPERS.get()) return 0;
+            if (!resource.isEmpty() && !resource.is(item(slot))) return 0;
             var island = record();
-            return island == null ? 0 : supply(island, slot).required();
+            if (island == null) return 0;
+            var supply = supply(island, slot);
+            // Hoppers probe general capacity before offering an item. Stored deposits are not exposed.
+            return resource.isEmpty() ? supply.remaining() : supply.required();
         }
 
         @Override
