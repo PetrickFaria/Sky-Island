@@ -12,6 +12,10 @@ description='''Build and expand floating islands with an Island Core.'''
 [[mixins]]
 config="skyisland.mixins.json"
 
+[[mixins]]
+config="skyisland.superflat.mixins.json"
+requiredMods=["superflatworldnoslimes"]
+
 [[dependencies.skyisland]]
 modId="neoforge"
 type="required"
