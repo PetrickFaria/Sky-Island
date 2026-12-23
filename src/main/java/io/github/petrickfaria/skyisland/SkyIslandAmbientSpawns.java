@@ -42,13 +42,17 @@ final class SkyIslandAmbientSpawns {
     private SkyIslandAmbientSpawns() {}
 
     static void onLevelTick(LevelTickEvent.Post event) {
-        if (event.getLevel() instanceof ServerLevel world
-                && world.getGameTime() % INTERVAL == 0) {
-            spawnPulse(world);
+        if (event.getLevel() instanceof ServerLevel world) {
+            int phase = (int) (world.getGameTime() % INTERVAL);
+            if (SkyIslandAquaticSpawns.isPulse(phase)) spawnPulse(world, phase == 0);
         }
     }
 
     static void spawnPulse(ServerLevel world) {
+        spawnPulse(world, true);
+    }
+
+    private static void spawnPulse(ServerLevel world, boolean terrestrial) {
         boolean diagnose = Settings.AMBIENT_SPAWN_DIAGNOSTICS.get();
         if (!SkyIslandSpawning.isSkyWorld(world)) {
             if (diagnose) SpawnDiagnostics.pulse(world, "not_sky_island", 0);
@@ -63,6 +67,11 @@ final class SkyIslandAmbientSpawns {
         }
         List<ServerPlayer> players = world.players().stream().filter(player -> player.isAlive() && !player.isSpectator()).toList();
         if (diagnose) SpawnDiagnostics.pulse(world, "active", players.size());
+        if (terrestrial) spawnTerrestrial(world, players, diagnose);
+        SkyIslandAquaticSpawns.spawnPulse(world, players, diagnose);
+    }
+
+    private static void spawnTerrestrial(ServerLevel world, List<ServerPlayer> players, boolean diagnose) {
         boolean day = SkyIslandSpawning.isSlimeDay(world);
         int minimum = day ? Math.max(1, Settings.SLIME_MIN_DISTANCE.get()) : NIGHT_DISTANCE;
         int maximum = Math.min(128, Math.max(SEARCH_RADIUS, minimum + 16));
@@ -73,7 +82,6 @@ final class SkyIslandAmbientSpawns {
             spawnNear(world, player, players, day, minimum, maximum, probability, limit, diagnostics);
             if (diagnostics != null) diagnostics.log(world, player, probability);
         }
-        SkyIslandAquaticSpawns.spawnPulse(world, players, diagnose);
     }
 
     private static void spawnNear(ServerLevel world, ServerPlayer player, List<ServerPlayer> players, boolean day,

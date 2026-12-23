@@ -506,6 +506,84 @@ public final class BiomeGameTests {
         }).thenSucceed();
     }
 
+    public static void drownedSpawnInOpenOceanFarFromIslands(GameTestHelper test) {
+        var world = test.getLevel();
+        var origin = new BlockPos(-768, 72, -768);
+        var offshore = new ChunkPos(origin.east(64));
+        var forced = new HashSet<ChunkPos>();
+        for (int x = offshore.x - 1; x <= offshore.x + 1; x++) {
+            for (int z = offshore.z - 1; z <= offshore.z + 1; z++) {
+                if (world.setChunkForced(x, z, true)) forced.add(new ChunkPos(x, z));
+            }
+        }
+        var player = fakePlayer(test);
+        player.setPos(Vec3.atBottomCenterOf(origin));
+        var daylight = GameRules.ADVANCE_TIME;
+        boolean wasRunning = world.getGameRules().get(daylight);
+        long savedTime = world.getDayTime();
+        var difficulty = world.getDifficulty();
+        var births = new ArrayList<Birth>();
+        Consumer<EntityJoinLevelEvent> observer = event -> {
+            if (event.getLevel() == world && event.getEntity() instanceof Mob mob && mob.getType() == EntityType.DROWNED
+                    && mob.getSpawnType() == EntitySpawnReason.NATURAL) {
+                births.add(new Birth(mob, mob.position(), SkyIslandSpawning.isSlimeDay(world)));
+            }
+        };
+        Runnable clearBirths = () -> {
+            births.forEach(birth -> birth.mob().discard());
+            births.clear();
+        };
+        boolean[] restored = {false};
+        Runnable restore = () -> {
+            if (restored[0]) return;
+            restored[0] = true;
+            NeoForge.EVENT_BUS.unregister(observer);
+            world.players().remove(player);
+            clearBirths.run();
+            world.getGameRules().set(daylight, wasRunning, world.getServer());
+            setTime(world, savedTime);
+            world.getServer().setDifficulty(difficulty, true);
+            forced.forEach(chunk -> world.setChunkForced(chunk.x, chunk.z, false));
+        };
+        test.runAfterDelay(3500, restore);
+
+        var shallow = offshore.getMiddleBlockPosition(37);
+        var sequence = test.startSequence().thenWaitUntil(() -> {
+            requireActiveChunks(test, forced);
+            checkFixtureReady(test, world.canSeeSky(shallow.above(2))
+                    && world.getBrightness(LightLayer.SKY, shallow) > 7, "open ocean lighting is still loading");
+        }).thenExecute(() -> {
+            world.getGameRules().set(daylight, false, world.getServer());
+            world.getServer().setDifficulty(Difficulty.HARD, true);
+            world.players().add(player);
+            NeoForge.EVENT_BUS.addListener(observer);
+        });
+        for (int phase : List.of(DAY, NIGHT)) {
+            boolean day = phase == DAY;
+            sequence.thenExecute(() -> {
+                clearBirths.run();
+                setTime(world, phase);
+            }).thenWaitUntil(() -> checkFixtureReady(test, day ? world.getSkyDarken() == 0 : world.getSkyDarken() >= 8,
+                    "the offshore sky light has not updated")).thenWaitUntil(() -> {
+                for (Birth birth : births) {
+                    if (birth.day() != day || world.getEntity(birth.mob().getUUID()) != birth.mob()) continue;
+                    var pos = BlockPos.containing(birth.position());
+                    if (day ? pos.getY() > 26 : pos.getY() < 32) continue;
+                    if (pos.getX() - origin.getX() <= 32 || !world.canSeeSky(pos.atY(39))) continue;
+                    check(test, pos.distSqr(IslandEvents.STARTER_CORE) > 256 * 256
+                            && birth.position().distanceTo(player.position()) >= Settings.DROWNED_MIN_DISTANCE.get()
+                            && birth.position().distanceTo(player.position()) <= Settings.DROWNED_MAX_DISTANCE.get()
+                            && SkyIslandAquaticSpawns.darkWater(world, pos), "offshore birth violated its constraints");
+                    LOGGER.info("Server ticks produced a natural offshore drowned at {} at time {}", pos, phase);
+                    return;
+                }
+                clearBirths.run();
+                check(test, false, "no natural offshore drowned at the expected depth at time " + phase);
+            });
+        }
+        sequence.thenExecute(restore).thenSucceed();
+    }
+
     public static void levelOneSpawnsFromServerTicksAcrossDuskAndDawn(GameTestHelper test) {
         levelOneSpawnsFromServerTicks(test, GameType.SURVIVAL);
     }

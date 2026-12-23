@@ -19,12 +19,16 @@ import static io.github.petrickfaria.skyisland.SpawnDiagnostics.reject;
 final class SkyIslandAquaticSpawns {
     static final int GLOBAL_LIMIT = 24;
     private static final int LOCAL_RADIUS = 64;
-    private static final int HORIZONTAL_RADIUS = 32;
     private static final int COLUMNS_PER_PULSE = 24;
     private static final int SAMPLES_PER_COLUMN = 8;
     private static final int MAX_EFFECTIVE_LIGHT = 7;
 
     private SkyIslandAquaticSpawns() {}
+
+    static boolean isPulse(int phase) {
+        int interval = SkyIslandAmbientSpawns.INTERVAL;
+        return phase == 0 || phase == interval / 3 || phase == 2 * interval / 3;
+    }
 
     static void spawnPulse(ServerLevel world, List<ServerPlayer> players, boolean diagnose) {
         if (players.isEmpty()) return;
@@ -75,16 +79,17 @@ final class SkyIslandAquaticSpawns {
         var random = world.getRandom();
         var chunks = world.getChunkSource();
         var pos = new BlockPos.MutableBlockPos();
-        int horizontal = Math.min(maximum, HORIZONTAL_RADIUS);
         int minimumSquared = minimum * minimum;
+        int maximumSquared = maximum * maximum;
         for (int column = 0; column < COLUMNS_PER_PULSE; column++) {
             if (diagnostics != null) diagnostics.columns++;
-            int radius = column < COLUMNS_PER_PULSE / 2 ? horizontal / 2 : horizontal;
+            // Keep some close samples for deep water below the player. Other samples cover the full reach.
+            int radius = column % 3 == 0 ? Math.max(1, maximum / 4) : maximum;
             int x = player.getBlockX() + random.nextInt(2 * radius + 1) - radius;
             int z = player.getBlockZ() + random.nextInt(2 * radius + 1) - radius;
             double dx = x + 0.5 - player.getX();
             double dz = z + 0.5 - player.getZ();
-            double verticalSquared = maximum * maximum - dx * dx - dz * dz;
+            double verticalSquared = maximumSquared - dx * dx - dz * dz;
             if (verticalSquared <= 0) continue;
             var chunk = chunks.getChunkNow(x >> 4, z >> 4);
             if (chunk == null || !world.isPositionEntityTicking(pos.set(x, player.getBlockY(), z))

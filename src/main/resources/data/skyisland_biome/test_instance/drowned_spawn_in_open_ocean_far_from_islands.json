@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:function",
+  "function": "skyisland_biome:drowned_spawn_in_open_ocean_far_from_islands",
+  "environment": "skyisland_biome:drowned_spawn_in_open_ocean_far_from_islands",
+  "structure": "skyisland_biome:test_area",
+  "max_ticks": 3600,
+  "sky_access": true
+}

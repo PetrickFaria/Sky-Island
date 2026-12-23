@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.1 — Minecraft 1.21.11 / NeoForge
+
+- Triplica as rodadas de geração natural dos afogados. A chance configurada é aplicada três vezes a cada 100 ticks.
+- Estende a busca aquática à distância 3D configurada em relação ao jogador, inclusive no oceano aberto longe das ilhas. Os limites de população, as verificações de iluminação e a busca em chunks ativos continuam valendo.
+
 ## 1.0.0 — Minecraft 1.21.11 / NeoForge
 
 - Primeira edição para NeoForge 21.11.48 e Java 21, com JAR e release próprios. Derivada da edição Forge 1.21.11.

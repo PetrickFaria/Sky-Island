@@ -32,7 +32,8 @@ final class Settings {
         SLIME_MIN_DISTANCE = builder.comment("Minimum distance in blocks from the closest player for natural Sky Island slimes.")
                 .defineInRange("minimumPlayerDistance", 8, 0, 128);
         builder.pop().push("naturalDrowned");
-        DROWNED_SPAWN_PROBABILITY = builder.comment("Chance per environmental spawn cycle, in any daylight phase.")
+        DROWNED_SPAWN_PROBABILITY = builder.comment(
+                "Chance per aquatic spawn pulse, in any daylight phase. There are three pulses per 100 ticks.")
                 .defineInRange("probability", 0.20, 0.0, 1.0);
         DROWNED_LOCAL_LIMIT = builder.comment("Maximum nearby drowned. The world-wide ceiling is always 24.")
                 .defineInRange("localLimit", 3, 1, SkyIslandAquaticSpawns.GLOBAL_LIMIT);

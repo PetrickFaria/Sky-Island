@@ -39,7 +39,7 @@ jobs:
           set -o pipefail
           mkdir -p run/skyBiomeTestServer
           ./gradlew -PskyBiomeTests runGameTestServer 2>&1 | tee run/skyBiomeTestServer/ci.log
-          grep -F 'All 11 required tests passed' run/skyBiomeTestServer/ci.log
+          grep -F 'All 12 required tests passed' run/skyBiomeTestServer/ci.log
       - name: Record artifact provenance
         working-directory: build/libs
         run: |
