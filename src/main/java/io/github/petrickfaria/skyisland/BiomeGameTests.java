@@ -508,6 +508,9 @@ public final class BiomeGameTests {
 
     public static void drownedSpawnInOpenOceanFarFromIslands(GameTestHelper test) {
         var world = test.getLevel();
+        var phases = java.util.stream.IntStream.range(0, SkyIslandAmbientSpawns.INTERVAL)
+                .filter(SkyIslandAquaticSpawns::isPulse).boxed().toList();
+        check(test, phases.equals(List.of(0, 33, 66)), "expected three separated aquatic pulses per period");
         var origin = new BlockPos(-768, 72, -768);
         var offshore = new ChunkPos(origin.east(64));
         var forced = new HashSet<ChunkPos>();
