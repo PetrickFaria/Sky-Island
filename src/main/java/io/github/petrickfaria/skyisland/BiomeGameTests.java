@@ -440,19 +440,9 @@ public final class BiomeGameTests {
                     && world.getBrightness(LightLayer.SKY, core.east(14).above()) == 15
                     && world.getBrightness(LightLayer.BLOCK, lit) > 0, "ocean fixture is still loading: core "
                     + chunkStatus(world, core) + "; remote " + chunkStatus(world, remote));
-        }).thenExecute(() -> setTime(world, NIGHT))
-                // The 1.21.11 environment attributes cache light within the current tick.
-                .thenWaitUntil(() -> checkFixtureReady(test, world.getSkyDarken() >= 8,
-                        "the nighttime skylight has not propagated"))
-                .thenExecute(() -> {
-            var caps = new ArrayList<Mob>();
-            world.players().add(player);
+        }).thenExecute(() -> {
             try {
-                world.getEntities(EntityType.DROWNED, Entity::isAlive).forEach(Entity::discard);
-                world.getEntitiesOfClass(Mob.class, land, mob -> SkyIslandSpawning.isNightMonster(mob.getType()))
-                        .forEach(Entity::discard);
                 world.getServer().setDifficulty(Difficulty.HARD, true);
-                world.getGameRules().set(rule, true, world.getServer());
                 for (int phase : List.of(0, DAY, 12000, NIGHT)) {
                     setTime(world, phase);
                     world.updateSkyBrightness();
@@ -462,6 +452,22 @@ public final class BiomeGameTests {
                                     && spawnDecision(EntityType.DROWNED, world, lit, EntitySpawnReason.NATURAL) == -1,
                             "drowned ignored aquatic light rules at time " + phase);
                 }
+            } finally {
+                world.getServer().setDifficulty(originalDifficulty, true);
+                setTime(world, NIGHT);
+            }
+        // Run the population check after the 1.21.11 environment updates its cached light.
+        }).thenWaitUntil(() -> checkFixtureReady(test, world.getSkyDarken() >= 8 && !SkyIslandSpawning.isSlimeDay(world),
+                "the nighttime skylight has not propagated"))
+                .thenExecute(() -> {
+            var caps = new ArrayList<Mob>();
+            world.players().add(player);
+            try {
+                world.getEntities(EntityType.DROWNED, Entity::isAlive).forEach(Entity::discard);
+                world.getEntitiesOfClass(Mob.class, land, mob -> SkyIslandSpawning.isNightMonster(mob.getType()))
+                        .forEach(Entity::discard);
+                world.getServer().setDifficulty(Difficulty.HARD, true);
+                world.getGameRules().set(rule, true, world.getServer());
                 // The remote entities are fixtures to fill the cap, not evidence of natural spawning.
                 for (int i = 0; i < SkyIslandAquaticSpawns.GLOBAL_LIMIT; i++) {
                     var mob = EntityType.DROWNED.create(world, EntitySpawnReason.COMMAND);
