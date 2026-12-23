@@ -55,7 +55,7 @@ final class SkyIslandAmbientSpawns {
     private static void spawnPulse(ServerLevel world, boolean terrestrial) {
         boolean diagnose = Settings.AMBIENT_SPAWN_DIAGNOSTICS.get();
         if (!SkyIslandSpawning.isSkyWorld(world)) {
-            if (diagnose) SpawnDiagnostics.pulse(world, "not_sky_island", 0);
+            if (diagnose && terrestrial) SpawnDiagnostics.pulse(world, "not_sky_island", 0);
             return;
         }
         String blocked = world.getDifficulty() == Difficulty.PEACEFUL ? "peaceful"
