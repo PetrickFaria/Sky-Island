@@ -32,7 +32,7 @@ import io.github.petrickfaria.skyisland.IslandShape.Layout;
 
 final class IslandData extends SavedData {
     static final SavedDataType<IslandData> TYPE = new SavedDataType<>(
-            SkyIsland.ID + "/islands", IslandData::new,
+            SkyIsland.ID + "_islands", IslandData::new,
             CompoundTag.CODEC.xmap(IslandData::load, data -> data.save(new CompoundTag())), null);
     static final String TOKEN = "SkyIslandStorage";
     private final Map<Address, Island> islands = new LinkedHashMap<>();

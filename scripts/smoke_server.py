@@ -271,7 +271,7 @@ def run(directory, world):
     assert level["spawn"]["dimension"] == "minecraft:overworld"
     assert tuple(level["spawn"]["pos"]) == (1, 100, 0)
     print("PASS registered_safe_spawn", flush=True)
-    data_path, = (directory / world).glob("**/data/skyisland/islands.dat")
+    data_path, = (directory / world).glob("**/data/skyisland_islands.dat")
     saved = read_nbt(data_path)
     data = saved["data"]
     starter, = data["islands"]

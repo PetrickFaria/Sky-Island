@@ -435,7 +435,9 @@ public final class BiomeGameTests {
         Difficulty originalDifficulty = world.getDifficulty();
         world.setBlockAndUpdate(lamp, Blocks.SEA_LANTERN.defaultBlockState());
         test.startSequence().thenWaitUntil(() -> {
+            requireActiveChunks(test, forced);
             checkFixtureReady(test, world.isPositionEntityTicking(core) && world.isPositionEntityTicking(remote)
+                    && world.getBrightness(LightLayer.SKY, core.east(14).above()) == 15
                     && world.getBrightness(LightLayer.BLOCK, lit) > 0, "ocean fixture is still loading: core "
                     + chunkStatus(world, core) + "; remote " + chunkStatus(world, remote));
         }).thenExecute(() -> {
@@ -446,6 +448,7 @@ public final class BiomeGameTests {
                 world.getEntitiesOfClass(Mob.class, land, mob -> SkyIslandSpawning.isNightMonster(mob.getType()))
                         .forEach(Entity::discard);
                 world.getServer().setDifficulty(Difficulty.HARD, true);
+                world.getGameRules().set(rule, true, world.getServer());
                 for (int phase : List.of(0, DAY, 12000, NIGHT)) {
                     setTime(world, phase);
                     world.updateSkyBrightness();
@@ -462,12 +465,17 @@ public final class BiomeGameTests {
                     check(test, world.addFreshEntity(mob), "could not create a global-cap fixture");
                     caps.add(mob);
                 }
+                check(test, world.getEntities(EntityType.DROWNED, Entity::isAlive).size() == SkyIslandAquaticSpawns.GLOBAL_LIMIT,
+                        "the remote fixtures did not fill the global cap");
+                world.getRandom().setSeed(270119L);
                 for (int pass = 0; pass < 192; pass++) SkyIslandAmbientSpawns.spawnPulse(world);
                 var nightPopulation = world.getEntitiesOfClass(Mob.class, land,
                         mob -> mob.isAlive() && SkyIslandSpawning.isNightMonster(mob.getType()));
-                check(test, world.getEntities(EntityType.DROWNED, water, Entity::isAlive).isEmpty()
-                                && nightPopulation.size() == SkyIslandAmbientSpawns.NIGHT_LIMIT,
-                        "the global aquatic cap blocked terrestrial spawns or allowed a drowned");
+                check(test, world.getEntities(EntityType.DROWNED, water, Entity::isAlive).isEmpty(),
+                        "a drowned spawned while the global cap was full");
+                check(test, nightPopulation.size() == SkyIslandAmbientSpawns.NIGHT_LIMIT,
+                        "expected " + SkyIslandAmbientSpawns.NIGHT_LIMIT + " land monsters with the aquatic cap full, got "
+                                + nightPopulation.size());
                 caps.forEach(Entity::discard);
                 for (int pass = 0; pass < 192; pass++) SkyIslandAmbientSpawns.spawnPulse(world);
                 var population = world.getEntities(EntityType.DROWNED, water, Entity::isAlive);
