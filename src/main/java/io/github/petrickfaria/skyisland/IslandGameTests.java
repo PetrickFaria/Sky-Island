@@ -956,7 +956,7 @@ public final class IslandGameTests {
                         && island.job == original && island.xp == 5,
                 "Survival accepted a rapid action or disturbed the funded next level");
         actor.getAbilities().instabuild = true;
-        var neighbor = data.ensure(world, pos.east(109));
+        var neighbor = data.ensure(world, pos.east(94));
         neighbor.level = 1;
         check(test, !data.conflicts(island, 11) && data.conflicts(island, 15)
                         && !menu.clickMenuButton(actor, IslandMenu.EXPAND_FIVE) && island.job == original
