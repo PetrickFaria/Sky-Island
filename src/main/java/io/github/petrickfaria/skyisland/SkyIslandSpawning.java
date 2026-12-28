@@ -1,6 +1,7 @@
 package io.github.petrickfaria.skyisland;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.Identifier;
@@ -10,9 +11,13 @@ import net.minecraft.tags.FluidTags;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.Display;
+import net.minecraft.world.entity.Interaction;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.ServerLevelAccessor;
@@ -20,6 +25,7 @@ import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.phys.AABB;
 import net.neoforged.neoforge.event.entity.RegisterSpawnPlacementsEvent;
 import net.neoforged.neoforge.event.entity.RegisterSpawnPlacementsEvent.Operation;
 import net.neoforged.neoforge.event.entity.living.MobSpawnEvent;
@@ -32,6 +38,8 @@ public final class SkyIslandSpawning {
             Identifier.fromNamespaceAndPath(SkyIsland.ID, "slime_spawnable_on"));
     // FlatLevelSource reports -63 for sea level, regardless of the preset's water layers.
     private static final int OCEAN_SURFACE = 38;
+    private static final int SLIME_CLEARANCE_RADIUS = 5;
+    private static final int SLIME_CLEARANCE_HEIGHT = 3;
 
     private SkyIslandSpawning() {}
 
@@ -103,8 +111,50 @@ public final class SkyIslandSpawning {
         if (!world.canSeeSky(pos) || world.getHeight(Heightmap.Types.WORLD_SURFACE, pos.getX(), pos.getZ()) != pos.getY()) {
             return SpawnDiagnostics.Rejection.SKY;
         }
+        var clearance = slimeClearanceRejection(world, pos);
+        if (clearance != null) return clearance;
         return world.noCollision(EntityType.SLIME.getSpawnAABB(pos.getX() + 0.5, pos.getY(), pos.getZ()))
                 ? null : SpawnDiagnostics.Rejection.COLLISION;
+    }
+
+    private static SpawnDiagnostics.Rejection slimeClearanceRejection(ServerLevel world, BlockPos center) {
+        int minX = center.getX() - SLIME_CLEARANCE_RADIUS;
+        int maxX = center.getX() + SLIME_CLEARANCE_RADIUS;
+        int minZ = center.getZ() - SLIME_CLEARANCE_RADIUS;
+        int maxZ = center.getZ() + SLIME_CLEARANCE_RADIUS;
+        int y = center.getY();
+        var pos = new BlockPos.MutableBlockPos();
+        var border = world.getWorldBorder();
+        if (world.isOutsideBuildHeight(y - 1) || world.isOutsideBuildHeight(y + SLIME_CLEARANCE_HEIGHT - 1)
+                || !border.isWithinBounds(pos.set(minX, y, minZ)) || !border.isWithinBounds(pos.set(maxX, y, maxZ))) {
+            return SpawnDiagnostics.Rejection.BOUNDS;
+        }
+        var chunks = world.getChunkSource();
+        for (int cx = minX >> 4; cx <= maxX >> 4; cx++) {
+            for (int cz = minZ >> 4; cz <= maxZ >> 4; cz++) {
+                var chunk = chunks.getChunkNow(cx, cz);
+                if (chunk == null) return SpawnDiagnostics.Rejection.CHUNK;
+                for (int x = Math.max(minX, cx << 4); x <= Math.min(maxX, (cx << 4) + 15); x++) {
+                    for (int z = Math.max(minZ, cz << 4); z <= Math.min(maxZ, (cz << 4) + 15); z++) {
+                        var floor = chunk.getBlockState(pos.set(x, y - 1, z));
+                        if (!floor.is(SLIME_GROUND) || !floor.isFaceSturdy(world, pos, Direction.UP)) {
+                            return SpawnDiagnostics.Rejection.SURFACE;
+                        }
+                        for (int dy = 0; dy < SLIME_CLEARANCE_HEIGHT; dy++) {
+                            var state = chunk.getBlockState(pos.set(x, y + dy, z));
+                            if (!state.isAir() || !state.getFluidState().isEmpty()) {
+                                return SpawnDiagnostics.Rejection.OCCUPIED;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        var volume = new AABB(minX, y, minZ, maxX + 1, y + SLIME_CLEARANCE_HEIGHT, maxZ + 1);
+        return world.getEntities((Entity) null, volume, entity -> entity.isAlive() && (entity instanceof ArmorStand
+                || entity instanceof Display || entity instanceof Interaction
+                || (!(entity instanceof LivingEntity) && entity.isPickable()))).isEmpty()
+                ? null : SpawnDiagnostics.Rejection.OCCUPIED;
     }
 
     static boolean isNightMonster(EntityType<?> type) {

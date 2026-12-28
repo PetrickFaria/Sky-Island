@@ -17,7 +17,10 @@ import static io.github.petrickfaria.skyisland.SpawnDiagnostics.Rejection;
 import static io.github.petrickfaria.skyisland.SpawnDiagnostics.reject;
 
 final class SkyIslandAquaticSpawns {
-    static final int GLOBAL_LIMIT = 24;
+    static final int POPULATION_MULTIPLIER = 5;
+    static final int BASE_LOCAL_LIMIT_MAX = 24;
+    static final int GLOBAL_LIMIT = 72;
+    private static final int PULSES_PER_INTERVAL = 15;
     private static final int LOCAL_RADIUS = 64;
     private static final int COLUMNS_PER_PULSE = 24;
     private static final int SAMPLES_PER_COLUMN = 8;
@@ -26,8 +29,13 @@ final class SkyIslandAquaticSpawns {
     private SkyIslandAquaticSpawns() {}
 
     static boolean isPulse(int phase) {
-        int interval = SkyIslandAmbientSpawns.INTERVAL;
-        return phase == 0 || phase == interval / 3 || phase == 2 * interval / 3;
+        // Spread the rounds over the whole interval, starting at phase zero.
+        return (phase * PULSES_PER_INTERVAL + PULSES_PER_INTERVAL - 1)
+                % SkyIslandAmbientSpawns.INTERVAL < PULSES_PER_INTERVAL;
+    }
+
+    static int localLimit() {
+        return Math.min(GLOBAL_LIMIT, Settings.DROWNED_LOCAL_LIMIT.get() * POPULATION_MULTIPLIER);
     }
 
     static void spawnPulse(ServerLevel world, List<ServerPlayer> players, boolean diagnose) {
@@ -37,7 +45,7 @@ final class SkyIslandAquaticSpawns {
         double probability = Settings.DROWNED_SPAWN_PROBABILITY.get();
         if (minimum >= maximum || probability == 0.0) return;
 
-        int limit = Settings.DROWNED_LOCAL_LIMIT.get();
+        int limit = localLimit();
         int global = -1;
         for (ServerPlayer player : players) {
             var diagnostics = diagnose ? new SpawnDiagnostics() : null;

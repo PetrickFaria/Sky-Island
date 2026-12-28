@@ -33,10 +33,10 @@ final class Settings {
                 .defineInRange("minimumPlayerDistance", 8, 0, 128);
         builder.pop().push("naturalDrowned");
         DROWNED_SPAWN_PROBABILITY = builder.comment(
-                "Chance per aquatic spawn pulse, in any daylight phase. There are three pulses per 100 ticks.")
+                "Chance per aquatic spawn pulse, in any daylight phase. There are 15 pulses per 100 ticks.")
                 .defineInRange("probability", 0.20, 0.0, 1.0);
-        DROWNED_LOCAL_LIMIT = builder.comment("Maximum nearby drowned. The world-wide ceiling is always 24.")
-                .defineInRange("localLimit", 3, 1, SkyIslandAquaticSpawns.GLOBAL_LIMIT);
+        DROWNED_LOCAL_LIMIT = builder.comment("Base nearby drowned limit. The effective limit is five times this value, up to 72.")
+                .defineInRange("localLimit", 3, 1, SkyIslandAquaticSpawns.BASE_LOCAL_LIMIT_MAX);
         DROWNED_MIN_DISTANCE = builder.comment("Minimum 3D distance from every eligible player.")
                 .defineInRange("minimumPlayerDistance", 12, 1, 127);
         DROWNED_MAX_DISTANCE = builder.comment("Maximum 3D distance from the player. Must exceed the minimum distance.")

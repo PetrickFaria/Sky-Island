@@ -57,6 +57,10 @@ public final class SkyIslandGameTestFunctions {
                     BiomeGameTests::darkArtificialFloorCanSpawnNightMonstersUntilLit);
             registry.register(Identifier.fromNamespaceAndPath("skyisland_biome", "drowned_respect_darkness_and_independent_limits"),
                     BiomeGameTests::drownedRespectDarknessAndIndependentLimits);
+            registry.register(Identifier.fromNamespaceAndPath("skyisland_biome", "drowned_spawn_frequency"),
+                    BiomeGameTests::drownedSpawnFrequency);
+            registry.register(Identifier.fromNamespaceAndPath("skyisland_biome", "drowned_trident_equipment"),
+                    BiomeGameTests::drownedTridentEquipment);
             registry.register(Identifier.fromNamespaceAndPath("skyisland_biome", "drowned_spawn_from_server_ticks_below_both_islands"),
                     BiomeGameTests::drownedSpawnFromServerTicksBelowBothIslands);
             registry.register(Identifier.fromNamespaceAndPath("skyisland_biome", "drowned_spawn_in_open_ocean_far_from_islands"),

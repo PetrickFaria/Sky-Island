@@ -4,6 +4,7 @@
   "package": "io.github.petrickfaria.skyisland.mixin",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
+    "DrownedEquipmentMixin",
     "LevelChunkMixin",
     "ServerLevelMixin"
   ],

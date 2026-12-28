@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:function",
+  "function": "skyisland_biome:drowned_spawn_frequency",
+  "environment": "skyisland_biome:drowned_spawn_frequency",
+  "structure": "skyisland_biome:test_area",
+  "max_ticks": 2600,
+  "sky_access": true
+}

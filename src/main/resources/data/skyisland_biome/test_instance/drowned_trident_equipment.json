@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:function",
+  "function": "skyisland_biome:drowned_trident_equipment",
+  "environment": "skyisland_biome:drowned_trident_equipment",
+  "structure": "skyisland_biome:test_area",
+  "max_ticks": 200,
+  "sky_access": true
+}

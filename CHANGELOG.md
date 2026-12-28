@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.3 — Minecraft 1.21.11 / NeoForge
+
+- Cada slime natural precisa de uma clareira plana de 11 × 11 sobre terra ou grama, com três camadas livres. Plantações, tochas e outros objetos na área impedem o nascimento.
+- Afogados passam de 3 para 15 rodadas por 100 ticks. O limite local padrão passa de 3 para 15, com teto global de 72.
+- Cada afogado natural do Sky Island tem 1% de chance de nascer com tridente. O Minecraft continua aplicando os encantamentos e as regras de drops de equipamento.
+
 ## 1.0.2 — Minecraft 1.21.11 / NeoForge
 
 - O botão Expandir Ilha no Criativo oferece +1 nível no clique esquerdo, até +5 no clique direito e nível 37 com Shift + clique esquerdo. O tooltip mostra os atalhos.
