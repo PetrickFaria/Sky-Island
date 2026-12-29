@@ -47,7 +47,7 @@ jobs:
           set -o pipefail
           mkdir -p run/skyCompatibilityTestServer
           ./gradlew -PskyCompatibilityTests runGameTestServer 2>&1 | tee run/skyCompatibilityTestServer/ci.log
-          grep -F 'All 2 required tests passed' run/skyCompatibilityTestServer/ci.log
+          grep -F 'All 3 required tests passed' run/skyCompatibilityTestServer/ci.log
       - name: Record artifact provenance
         working-directory: build/libs
         run: |

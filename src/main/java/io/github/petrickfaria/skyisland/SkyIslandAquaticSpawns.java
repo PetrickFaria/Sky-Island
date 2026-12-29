@@ -27,6 +27,7 @@ final class SkyIslandAquaticSpawns {
     private static final int COLUMNS_PER_PULSE = 24;
     private static final int SAMPLES_PER_COLUMN = 8;
     private static final int MAX_EFFECTIVE_LIGHT = 7;
+    private static final int MAX_NATURAL_SPAWN_Y = 50;
 
     private SkyIslandAquaticSpawns() {}
 
@@ -162,7 +163,9 @@ final class SkyIslandAquaticSpawns {
                                  SpawnDiagnostics diagnostics) {
         double x = pos.getX() + 0.5;
         double z = pos.getZ() + 0.5;
-        if (!world.getWorldBorder().isWithinBounds(pos)) return reject(diagnostics, Rejection.BOUNDS);
+        if (pos.getY() > MAX_NATURAL_SPAWN_Y || !world.getWorldBorder().isWithinBounds(pos)) {
+            return reject(diagnostics, Rejection.BOUNDS);
+        }
         for (ServerPlayer player : players) {
             if (player.distanceToSqr(x, pos.getY(), z) < minimumSquared) return reject(diagnostics, Rejection.DISTANCE);
         }
@@ -179,6 +182,10 @@ final class SkyIslandAquaticSpawns {
         return (SpawnPlacements.isSpawnPositionOk(type, world, pos)
                 && SpawnFamilies.checkVariantPlacement(SpawnFamilies.Family.DROWNED, type, world, pos))
                 || reject(diagnostics, Rejection.SPAWN_PLACEMENT);
+    }
+
+    static boolean isNaturalHabitat(ServerLevel world, BlockPos pos) {
+        return pos.getY() <= MAX_NATURAL_SPAWN_Y && darkWater(world, pos);
     }
 
     static boolean darkWater(ServerLevel world, BlockPos pos) {

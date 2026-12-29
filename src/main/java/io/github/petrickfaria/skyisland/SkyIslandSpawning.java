@@ -53,7 +53,7 @@ public final class SkyIslandSpawning {
         event.register(EntityType.DROWNED, (type, world, reason, pos, random) ->
                 customNaturalSpawn(world, reason, pos), Operation.OR);
         event.register(EntityType.DROWNED, (type, world, reason, pos, random) ->
-                !customNaturalSpawn(world, reason, pos) || SkyIslandAquaticSpawns.darkWater(world.getLevel(), pos),
+                !customNaturalSpawn(world, reason, pos) || SkyIslandAquaticSpawns.isNaturalHabitat(world.getLevel(), pos),
                 Operation.AND);
         event.register(EntityType.SQUID, (type, world, reason, pos, random) ->
                 customNaturalSpawn(world, reason, pos) && surfaceWater(world, pos), Operation.OR);
@@ -208,7 +208,7 @@ public final class SkyIslandSpawning {
     }
 
     private static boolean naturalHabitat(ServerLevel world, BlockPos pos, EntityType<?> type, SpawnFamilies.Family family) {
-        if (family == SpawnFamilies.Family.DROWNED) return SkyIslandAquaticSpawns.darkWater(world, pos);
+        if (family == SpawnFamilies.Family.DROWNED) return SkyIslandAquaticSpawns.isNaturalHabitat(world, pos);
         if (family == SpawnFamilies.Family.SLIME) return slimeHabitat(world, pos);
         return !isSlimeDay(world) && isNightMonster(type);
     }

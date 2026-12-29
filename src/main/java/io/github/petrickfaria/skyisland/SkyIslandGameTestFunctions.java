@@ -81,6 +81,8 @@ public final class SkyIslandGameTestFunctions {
                     BiomeGameTests::moddedNaturalSpawnFamilies);
             registry.register(Identifier.fromNamespaceAndPath("skyisland_compat", "modded_drowned_equipment"),
                     BiomeGameTests::moddedDrownedEquipment);
+            registry.register(Identifier.fromNamespaceAndPath("skyisland_compat", "drowned_natural_spawn_height"),
+                    BiomeGameTests::drownedNaturalSpawnHeight);
         });
     }
 }

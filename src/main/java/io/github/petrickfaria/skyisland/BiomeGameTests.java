@@ -745,6 +745,91 @@ public final class BiomeGameTests {
         return tridents;
     }
 
+    public static void drownedNaturalSpawnHeight(GameTestHelper test) {
+        var world = test.getLevel();
+        var center = new BlockPos(2560, 49, 2560);
+        var chunk = new ChunkPos(center);
+        var forced = new HashSet<ChunkPos>();
+        for (int x = chunk.x - 2; x <= chunk.x + 2; x++) {
+            for (int z = chunk.z - 2; z <= chunk.z + 2; z++) {
+                if (world.setChunkForced(x, z, true)) forced.add(new ChunkPos(x, z));
+            }
+        }
+        var lower = center.offset(-18, -1, -18);
+        var upper = center.offset(18, 6, 18);
+        var tank = new AABB(Vec3.atLowerCornerOf(lower), Vec3.atLowerCornerOf(upper.offset(1, 1, 1)));
+        var reefDrowned = fixtureType("reef_drowned");
+        var player = fakePlayer(test);
+        // The bottom of the player's search sphere sits above the normal ocean.
+        player.setPos(center.getX() + 0.5, center.getY() + Settings.DROWNED_MAX_DISTANCE.get() - 0.5,
+                center.getZ() + 0.5);
+        test.startSequence().thenWaitUntil(() -> requireActiveChunks(test, forced)).thenExecute(() -> {
+            for (var pos : BlockPos.betweenClosed(lower, upper)) {
+                boolean wall = pos.getY() == lower.getY() || pos.getY() == upper.getY()
+                        || pos.getX() == lower.getX() || pos.getX() == upper.getX()
+                        || pos.getZ() == lower.getZ() || pos.getZ() == upper.getZ();
+                world.setBlock(pos, (wall ? Blocks.STONE : Blocks.WATER).defaultBlockState(), Block.UPDATE_CLIENTS);
+            }
+        }).thenWaitUntil(() -> checkFixtureReady(test, SkyIslandAquaticSpawns.darkWater(world, center.atY(51)),
+                "waiting for the high tank to be dark at Y=51")).thenExecute(() -> {
+            long oldTime = world.getDayTime();
+            var oldDifficulty = world.getDifficulty();
+            var families = SpawnFamilies.get(world);
+            try {
+                world.getServer().setDifficulty(Difficulty.HARD, true);
+                for (int phase : List.of(DAY, NIGHT)) {
+                    setTime(world, phase);
+                    world.updateSkyBrightness();
+                    for (int y : List.of(49, 50, 51)) {
+                        var pos = center.atY(y);
+                        boolean allowed = y <= 50;
+                        check(test, SkyIslandAquaticSpawns.darkWater(world, pos)
+                                        && placement(EntityType.DROWNED, world, pos) == allowed,
+                                "wrong vanilla placement result in dark water at Y=" + y);
+                        for (var type : List.of(EntityType.DROWNED, reefDrowned)) {
+                            var mob = (Mob) type.create(world, EntitySpawnReason.NATURAL);
+                            mob.snapTo(pos, 0, 0);
+                            check(test, EventHooks.checkSpawnPosition(mob, world, EntitySpawnReason.NATURAL) == allowed,
+                                    "wrong natural position check for " + type + " at Y=" + y);
+                            check(test, EventHooks.checkSpawnPosition(mob, world, EntitySpawnReason.SPAWNER),
+                                    "the height limit affected a spawner at Y=" + y);
+                        }
+                    }
+                }
+                var otherWorld = world.getServer().getLevel(Level.NETHER);
+                check(test, spawnDecision(EntityType.DROWNED, otherWorld, BlockPos.ZERO.atY(51), EntitySpawnReason.NATURAL) == 0,
+                        "the Sky Island height check affected a different biome");
+
+                world.getRandom().setSeed(493251L);
+                var vanillaHeights = new HashSet<Integer>();
+                var variantHeights = new HashSet<Integer>();
+                for (int round = 0; round < 2500; round++) {
+                    SkyIslandAquaticSpawns.spawnPulse(world, List.of(player), false);
+                    for (var mob : world.getEntitiesOfClass(Mob.class, tank, families::isDrowned)) {
+                        int y = mob.getBlockY();
+                        check(test, mob.getSpawnType() == EntitySpawnReason.NATURAL && y >= 49 && y <= 50,
+                                "aquatic scheduler spawned " + mob.getType() + " at Y=" + y);
+                        (mob.getType() == EntityType.DROWNED ? vanillaHeights : variantHeights).add(y);
+                        mob.discard();
+                    }
+                    if (round >= 512 && vanillaHeights.size() == 2 && variantHeights.size() == 2) break;
+                }
+                check(test, vanillaHeights.equals(Set.of(49, 50)) && variantHeights.equals(Set.of(49, 50)),
+                        "missing natural births at the boundary: vanilla " + vanillaHeights + ", variant " + variantHeights);
+                LOGGER.info("Aquatic height limit verified with vanilla births at Y={} and variant births at Y={}",
+                        vanillaHeights, variantHeights);
+            } finally {
+                world.getEntitiesOfClass(Mob.class, tank, families::isDrowned).forEach(Entity::discard);
+                for (var pos : BlockPos.betweenClosed(lower, upper)) {
+                    world.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
+                }
+                world.getServer().setDifficulty(oldDifficulty, true);
+                setTime(world, oldTime);
+                forced.forEach(pos -> world.setChunkForced(pos.x, pos.z, false));
+            }
+        }).thenSucceed();
+    }
+
     public static void moddedNaturalSpawnFamilies(GameTestHelper test) {
         var world = test.getLevel();
         var starter = IslandEvents.STARTER_CORE;

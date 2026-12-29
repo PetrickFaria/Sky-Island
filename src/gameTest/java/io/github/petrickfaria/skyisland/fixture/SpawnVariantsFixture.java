@@ -46,7 +46,7 @@ public final class SpawnVariantsFixture {
                             && Slime.checkSlimeSpawnRules(EntityType.SLIME, world, reason, pos, random),
                     RegisterSpawnPlacementsEvent.Operation.REPLACE);
             event.register(reefDrowned.get(), SpawnPlacementTypes.IN_WATER, Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
-                    (type, world, reason, pos, random) -> pos.getY() <= 23
+                    (type, world, reason, pos, random) -> (pos.getY() <= 23 || pos.getY() >= 49)
                             && Drowned.checkDrownedSpawnRules(EntityType.DROWNED, world, reason, pos, random),
                     RegisterSpawnPlacementsEvent.Operation.REPLACE);
             event.register(taggedSlime.get(), SpawnPlacementTypes.ON_GROUND, Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,

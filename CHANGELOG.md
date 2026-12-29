@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.5 — Minecraft 1.21.11 / NeoForge
+
+- Afogados naturais e suas variantes só nascem em Y=50 ou abaixo no bioma Sky Island.
+- A tradução pt-BR do nome do bioma passa a ser Ilha Flutuante.
+
 ## 1.0.4 — Minecraft 1.21.11 / NeoForge
 
 - Slimes naturais exigem céu aberto nas 121 colunas da clareira. Vidro e coberturas altas bloqueiam o spawn, inclusive longe do centro.
