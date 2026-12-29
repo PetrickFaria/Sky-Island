@@ -6,7 +6,9 @@
   "mixins": [
     "DrownedEquipmentMixin",
     "LevelChunkMixin",
-    "ServerLevelMixin"
+    "MobEquipmentMixin",
+    "ServerLevelMixin",
+    "SlimeSpawnMixin"
   ],
   "injectors": {
     "defaultRequire": 1

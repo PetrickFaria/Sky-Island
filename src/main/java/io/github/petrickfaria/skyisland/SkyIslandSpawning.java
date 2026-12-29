@@ -8,6 +8,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.TagKey;
 import net.minecraft.tags.FluidTags;
+import net.minecraft.util.Mth;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Entity;
@@ -140,6 +141,10 @@ public final class SkyIslandSpawning {
                         if (!floor.is(SLIME_GROUND) || !floor.isFaceSturdy(world, pos, Direction.UP)) {
                             return SpawnDiagnostics.Rejection.SURFACE;
                         }
+                        // WORLD_SURFACE includes transparent blocks and looks beyond the three free layers.
+                        if (chunk.getHeight(Heightmap.Types.WORLD_SURFACE, x, z) >= y + SLIME_CLEARANCE_HEIGHT) {
+                            return SpawnDiagnostics.Rejection.SKY;
+                        }
                         for (int dy = 0; dy < SLIME_CLEARANCE_HEIGHT; dy++) {
                             var state = chunk.getBlockState(pos.set(x, y + dy, z));
                             if (!state.isAir() || !state.getFluidState().isEmpty()) {
@@ -162,9 +167,27 @@ public final class SkyIslandSpawning {
                 || type == EntityType.SPIDER || type == EntityType.CREEPER;
     }
 
+    static boolean collisionChunksLoaded(ServerLevel world, AABB box) {
+        var chunks = world.getChunkSource();
+        for (int x = Mth.floor(box.minX - 1) >> 4; x <= Mth.floor(box.maxX + 1) >> 4; x++) {
+            for (int z = Mth.floor(box.minZ - 1) >> 4; z <= Mth.floor(box.maxZ + 1) >> 4; z++) {
+                if (chunks.getChunkNow(x, z) == null) return false;
+            }
+        }
+        return true;
+    }
+
     static void filterMonsterList(LevelEvent.PotentialSpawns event) {
-        if (event.getMobCategory() == MobCategory.MONSTER && event.getLevel() instanceof ServerLevel world
-                && isSkyBiome(world, event.getPos())) event.setCanceled(true);
+        if (!(event.getLevel() instanceof ServerLevel world) || !isSkyBiome(world, event.getPos())) return;
+        if (event.getMobCategory() == MobCategory.MONSTER) {
+            event.setCanceled(true);
+        } else if (!event.getSpawnerDataList().isEmpty()) {
+            var families = SpawnFamilies.get(world);
+            if (!families.hasVariants()) return;
+            for (var entry : java.util.List.copyOf(event.getSpawnerDataList())) {
+                if (families.family(entry.value().type()) != null) event.removeSpawnerData(entry);
+            }
+        }
     }
 
     static void checkSpawn(MobSpawnEvent.PositionCheck event) {
@@ -172,19 +195,21 @@ public final class SkyIslandSpawning {
         if (event.getSpawner() != null || (reason != EntitySpawnReason.NATURAL && reason != EntitySpawnReason.PATROL
                 && reason != EntitySpawnReason.CHUNK_GENERATION)) return;
         var mob = event.getEntity();
-        if (mob.getType().getCategory() != MobCategory.MONSTER && !(mob instanceof Enemy)) return;
         BlockPos pos = mob.blockPosition();
         ServerLevel world = event.getLevel().getLevel();
         if (!isSkyBiome(world, pos)) return;
+        var family = SpawnFamilies.get(world).family(mob.getType());
+        if (family == null && mob.getType().getCategory() != MobCategory.MONSTER && !(mob instanceof Enemy)) return;
         boolean allowed = reason == EntitySpawnReason.NATURAL && world.getDifficulty() != Difficulty.PEACEFUL
-                && naturalHabitat(world, pos, mob.getType());
+                && naturalHabitat(world, pos, mob.getType(), family);
         if (!allowed) {
             event.setResult(MobSpawnEvent.PositionCheck.Result.FAIL);
         }
     }
 
-    private static boolean naturalHabitat(ServerLevel world, BlockPos pos, EntityType<?> type) {
-        if (type == EntityType.DROWNED) return SkyIslandAquaticSpawns.darkWater(world, pos);
-        return isSlimeDay(world) ? type == EntityType.SLIME && slimeHabitat(world, pos) : isNightMonster(type);
+    private static boolean naturalHabitat(ServerLevel world, BlockPos pos, EntityType<?> type, SpawnFamilies.Family family) {
+        if (family == SpawnFamilies.Family.DROWNED) return SkyIslandAquaticSpawns.darkWater(world, pos);
+        if (family == SpawnFamilies.Family.SLIME) return slimeHabitat(world, pos);
+        return !isSlimeDay(world) && isNightMonster(type);
     }
 }

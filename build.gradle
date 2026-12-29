@@ -4,15 +4,18 @@ plugins {
 }
 
 group = 'io.github.petrickfaria'
-version = '1.0.3'
+version = '1.0.4'
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 
 def biomeTests = providers.gradleProperty('skyBiomeTests').isPresent()
+def compatibilityTests = providers.gradleProperty('skyCompatibilityTests').isPresent()
+def testNamespace = compatibilityTests ? 'skyisland_compat' : biomeTests ? 'skyisland_biome' : 'skyisland'
 
 sourceSets { gameTest }
 
 neoForge {
     version = '21.11.48'
+    addModdingDependenciesTo sourceSets.gameTest
     mods {
         skyisland { sourceSet sourceSets.main }
         skyisland_gametest { sourceSet sourceSets.gameTest }
@@ -30,9 +33,9 @@ neoForge {
         gameTestServer {
             type = 'gameTestServer'
             loadedMods = [mods.skyisland, mods.skyisland_gametest]
-            gameDirectory = file(biomeTests ? 'run/skyBiomeTestServer' : 'run/gameTestServer')
-            systemProperty 'neoforge.enabledGameTestNamespaces', biomeTests ? 'skyisland_biome' : 'skyisland'
-            programArguments.addAll '--tests', (providers.gradleProperty('skyTestFilter').orElse(biomeTests ? 'skyisland_biome:*' : 'skyisland:*').get())
+            gameDirectory = file(compatibilityTests ? 'run/skyCompatibilityTestServer' : biomeTests ? 'run/skyBiomeTestServer' : 'run/gameTestServer')
+            systemProperty 'neoforge.enabledGameTestNamespaces', testNamespace
+            programArguments.addAll '--tests', (providers.gradleProperty('skyTestFilter').orElse("${testNamespace}:*").get())
         }
     }
 }
@@ -50,6 +53,9 @@ test { useJUnitPlatform() }
 processResources {
     from('src/main/resources/data/skyisland/structure/test_area.nbt') {
         into 'data/skyisland_biome/structure'
+    }
+    from('src/main/resources/data/skyisland/structure/test_area.nbt') {
+        into 'data/skyisland_compat/structure'
     }
 }
 

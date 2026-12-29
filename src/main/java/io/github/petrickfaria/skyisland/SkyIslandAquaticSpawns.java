@@ -8,8 +8,10 @@ import net.minecraft.tags.FluidTags;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.SpawnPlacements;
 import net.minecraft.world.level.LightLayer;
+import net.minecraft.world.level.entity.EntityTypeTest;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.AABB;
 
@@ -17,10 +19,10 @@ import static io.github.petrickfaria.skyisland.SpawnDiagnostics.Rejection;
 import static io.github.petrickfaria.skyisland.SpawnDiagnostics.reject;
 
 final class SkyIslandAquaticSpawns {
-    static final int POPULATION_MULTIPLIER = 5;
+    static final int POPULATION_MULTIPLIER = 10;
     static final int BASE_LOCAL_LIMIT_MAX = 24;
-    static final int GLOBAL_LIMIT = 72;
-    private static final int PULSES_PER_INTERVAL = 15;
+    static final int GLOBAL_LIMIT = 144;
+    private static final int PULSES_PER_INTERVAL = 30;
     private static final int LOCAL_RADIUS = 64;
     private static final int COLUMNS_PER_PULSE = 24;
     private static final int SAMPLES_PER_COLUMN = 8;
@@ -46,31 +48,27 @@ final class SkyIslandAquaticSpawns {
         if (minimum >= maximum || probability == 0.0) return;
 
         int limit = localLimit();
+        var families = SpawnFamilies.get(world);
         int global = -1;
         for (ServerPlayer player : players) {
             var diagnostics = diagnose ? new SpawnDiagnostics() : null;
             double roll = world.getRandom().nextDouble();
             if (diagnostics != null) {
-                diagnostics.species = "minecraft:drowned";
                 diagnostics.roll = roll;
             }
             if (roll >= probability) {
                 reject(diagnostics, Rejection.PROBABILITY);
             } else {
-                int local = population(world, player.blockPosition(), maximum);
+                int local = population(world, player.blockPosition(), maximum, families);
                 if (diagnostics != null) diagnostics.population = local;
                 if (local >= limit || global >= GLOBAL_LIMIT) {
                     reject(diagnostics, Rejection.POPULATION);
                 } else {
-                    BlockPos site = find(world, player, players, minimum, maximum, diagnostics);
-                    if (site != null) {
-                        if (global < 0) global = world.getEntities(EntityType.DROWNED, Entity::isAlive).size();
-                        if (global >= GLOBAL_LIMIT || population(world, site, LOCAL_RADIUS) >= limit) {
-                            reject(diagnostics, Rejection.POPULATION);
-                        } else if (SkyIslandAmbientSpawns.insertNaturalMob(world, EntityType.DROWNED, site, 1,
-                                mob -> mob.getType() == EntityType.DROWNED, diagnostics)) {
-                            global++;
-                        }
+                    if (global < 0) global = globalPopulation(world, families);
+                    if (global >= GLOBAL_LIMIT) {
+                        reject(diagnostics, Rejection.POPULATION);
+                    } else if (spawnNear(world, player, players, families, minimum, maximum, limit, diagnostics)) {
+                        global++;
                     }
                 }
             }
@@ -78,11 +76,35 @@ final class SkyIslandAquaticSpawns {
         }
     }
 
-    private static int population(ServerLevel world, BlockPos pos, int radius) {
-        return world.getEntities(EntityType.DROWNED, new AABB(pos).inflate(radius), Entity::isAlive).size();
+    private static boolean spawnNear(ServerLevel world, ServerPlayer player, List<ServerPlayer> players, SpawnFamilies families,
+                                     int minimum, int maximum, int limit, SpawnDiagnostics diagnostics) {
+        var type = families.choose(SpawnFamilies.Family.DROWNED, world.getRandom());
+        if (type == null) return false;
+        BlockPos site = find(world, player, players, type, minimum, maximum, diagnostics);
+        if (site == null && type != EntityType.DROWNED && families.allowsVanilla(SpawnFamilies.Family.DROWNED)) {
+            type = EntityType.DROWNED;
+            site = find(world, player, players, type, minimum, maximum, diagnostics);
+        }
+        if (diagnostics != null) diagnostics.species = EntityType.getKey(type).toString();
+        if (site == null) return false;
+        if (population(world, site, LOCAL_RADIUS, families) >= limit) return reject(diagnostics, Rejection.POPULATION);
+        return SkyIslandAmbientSpawns.insertNaturalMob(world, type, site, 1, families::isDrowned, diagnostics);
     }
 
-    private static BlockPos find(ServerLevel world, ServerPlayer player, List<ServerPlayer> players, int minimum,
+    private static int population(ServerLevel world, BlockPos pos, int radius, SpawnFamilies families) {
+        var bounds = new AABB(pos).inflate(radius);
+        return families.hasDrownedVariants()
+                ? world.getEntitiesOfClass(Mob.class, bounds, mob -> mob.isAlive() && families.isDrowned(mob)).size()
+                : world.getEntities(EntityType.DROWNED, bounds, Entity::isAlive).size();
+    }
+
+    private static int globalPopulation(ServerLevel world, SpawnFamilies families) {
+        return families.hasDrownedVariants()
+                ? world.getEntities(EntityTypeTest.forClass(Mob.class), mob -> mob.isAlive() && families.isDrowned(mob)).size()
+                : world.getEntities(EntityType.DROWNED, Entity::isAlive).size();
+    }
+
+    private static BlockPos find(ServerLevel world, ServerPlayer player, List<ServerPlayer> players, EntityType<?> type, int minimum,
                                  int maximum, SpawnDiagnostics diagnostics) {
         var random = world.getRandom();
         var chunks = world.getChunkSource();
@@ -119,7 +141,7 @@ final class SkyIslandAquaticSpawns {
                     reject(diagnostics, Rejection.SURFACE);
                 } else if (!dark(world, pos)) {
                     reject(diagnostics, Rejection.LIGHT);
-                } else if (valid(world, pos, players, minimumSquared, diagnostics)) {
+                } else if (valid(world, pos, players, type, minimumSquared, diagnostics)) {
                     return pos.immutable();
                 }
             }
@@ -136,7 +158,7 @@ final class SkyIslandAquaticSpawns {
         return true;
     }
 
-    private static boolean valid(ServerLevel world, BlockPos pos, List<ServerPlayer> players, int minimumSquared,
+    private static boolean valid(ServerLevel world, BlockPos pos, List<ServerPlayer> players, EntityType<?> type, int minimumSquared,
                                  SpawnDiagnostics diagnostics) {
         double x = pos.getX() + 0.5;
         double z = pos.getZ() + 0.5;
@@ -145,8 +167,17 @@ final class SkyIslandAquaticSpawns {
             if (player.distanceToSqr(x, pos.getY(), z) < minimumSquared) return reject(diagnostics, Rejection.DISTANCE);
         }
         if (!SkyIslandSpawning.isSkyBiome(world, pos)) return reject(diagnostics, Rejection.BIOME);
-        if (!world.noCollision(EntityType.DROWNED.getSpawnAABB(x, pos.getY(), z))) return reject(diagnostics, Rejection.COLLISION);
-        return SpawnPlacements.checkSpawnRules(EntityType.DROWNED, world, EntitySpawnReason.NATURAL, pos, world.getRandom())
+        var box = type.getSpawnAABB(x, pos.getY(), z);
+        if (type != EntityType.DROWNED && !SkyIslandSpawning.collisionChunksLoaded(world, box)) {
+            return reject(diagnostics, Rejection.CHUNK);
+        }
+        if (!world.noCollision(box)) return reject(diagnostics, Rejection.COLLISION);
+        if (type == EntityType.DROWNED) {
+            return SpawnPlacements.checkSpawnRules(type, world, EntitySpawnReason.NATURAL, pos, world.getRandom())
+                    || reject(diagnostics, Rejection.SPAWN_PLACEMENT);
+        }
+        return (SpawnPlacements.isSpawnPositionOk(type, world, pos)
+                && SpawnFamilies.checkVariantPlacement(SpawnFamilies.Family.DROWNED, type, world, pos))
                 || reject(diagnostics, Rejection.SPAWN_PLACEMENT);
     }
 

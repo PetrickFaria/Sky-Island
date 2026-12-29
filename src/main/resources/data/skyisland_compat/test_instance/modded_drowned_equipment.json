@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:function",
+  "function": "skyisland_compat:modded_drowned_equipment",
+  "environment": "skyisland_compat:modded_drowned_equipment",
+  "structure": "skyisland_compat:test_area",
+  "max_ticks": 300,
+  "sky_access": true
+}

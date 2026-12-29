@@ -40,6 +40,14 @@ jobs:
           mkdir -p run/skyBiomeTestServer
           ./gradlew -PskyBiomeTests runGameTestServer 2>&1 | tee run/skyBiomeTestServer/ci.log
           grep -F 'All 14 required tests passed' run/skyBiomeTestServer/ci.log
+      - name: Run external spawn variant GameTests
+        if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p run/skyCompatibilityTestServer
+          ./gradlew -PskyCompatibilityTests runGameTestServer 2>&1 | tee run/skyCompatibilityTestServer/ci.log
+          grep -F 'All 2 required tests passed' run/skyCompatibilityTestServer/ci.log
       - name: Record artifact provenance
         working-directory: build/libs
         run: |
@@ -61,6 +69,7 @@ jobs:
             build/test-results/test/
             run/gameTestServer/ci.log
             run/skyBiomeTestServer/ci.log
+            run/skyCompatibilityTestServer/ci.log
           if-no-files-found: warn
 
   release:

@@ -14,6 +14,8 @@ import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
 import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.PacketFlow;
@@ -155,9 +157,10 @@ public final class BiomeGameTests {
         ServerLevel world = test.getLevel();
         BlockPos start = test.absolutePos(new BlockPos(10, 8, 20)).atY(140);
         var lit = start.east(24);
+        var room = start.south(48);
         var forced = new LinkedHashSet<ChunkPos>();
-        for (int x = (start.getX() >> 4) - 1; x <= (lit.getX() >> 4) + 1; x++) {
-            for (int z = (start.getZ() >> 4) - 1; z <= (start.getZ() >> 4) + 1; z++) {
+        for (int x = (room.getX() - 26) >> 4; x <= (lit.getX() + 10) >> 4; x++) {
+            for (int z = (start.getZ() - 10) >> 4; z <= (room.getZ() + 26) >> 4; z++) {
                 if (world.setChunkForced(x, z, true)) forced.add(new ChunkPos(x, z));
             }
         }
@@ -167,6 +170,16 @@ public final class BiomeGameTests {
             for (var center : List.of(start, lit)) {
                 for (var floor : BlockPos.betweenClosed(center.offset(-5, -1, -5), center.offset(5, -1, 5))) {
                     world.setBlockAndUpdate(floor, Blocks.GRASS_BLOCK.defaultBlockState());
+                }
+            }
+            for (var floor : BlockPos.betweenClosed(room.offset(-25, -1, -25), room.offset(24, -1, 24))) {
+                world.setBlock(floor, Blocks.DIRT.defaultBlockState(), Block.UPDATE_CLIENTS);
+                world.setBlock(floor.above(9), Blocks.STONE.defaultBlockState(), Block.UPDATE_CLIENTS);
+            }
+            for (var wall : BlockPos.betweenClosed(room.offset(-26, 0, -26), room.offset(25, 8, 25))) {
+                if (wall.getX() == room.getX() - 26 || wall.getX() == room.getX() + 25
+                        || wall.getZ() == room.getZ() - 26 || wall.getZ() == room.getZ() + 25) {
+                    world.setBlock(wall, Blocks.STONE.defaultBlockState(), Block.UPDATE_CLIENTS);
                 }
             }
             world.setBlockAndUpdate(lit.east(7), Blocks.GLOWSTONE.defaultBlockState());
@@ -216,6 +229,18 @@ public final class BiomeGameTests {
                 world.setBlockAndUpdate(start.above(3), Blocks.GLASS.defaultBlockState());
                 check(test, !placement(EntityType.SLIME, world, start), "a glass roof passed the open sky check");
                 world.setBlockAndUpdate(start.above(3), Blocks.AIR.defaultBlockState());
+                for (var roof : List.of(Blocks.STONE, Blocks.GLASS)) {
+                    var roofEdge = corner.above(8);
+                    world.setBlockAndUpdate(roofEdge, roof.defaultBlockState());
+                    check(test, world.canSeeSky(start) && SkyIslandSpawning.slimeHabitatRejection(world, start)
+                                    == SpawnDiagnostics.Rejection.SKY
+                                    && spawnDecision(EntityType.SLIME, world, start, EntitySpawnReason.NATURAL) == -1,
+                            "a distant high roof passed despite covering the clearance: " + roof);
+                    world.setBlockAndUpdate(roofEdge, Blocks.AIR.defaultBlockState());
+                }
+                check(test, !placement(EntityType.SLIME, world, room)
+                                && spawnDecision(EntityType.SLIME, world, room, EntitySpawnReason.NATURAL) == -1,
+                        "natural spawn passed in a closed 50 by 50 room");
                 var stand = EntityType.ARMOR_STAND.create(world, EntitySpawnReason.COMMAND);
                 stand.setPos(Vec3.atBottomCenterOf(corner));
                 check(test, world.addFreshEntity(stand) && !placement(EntityType.SLIME, world, start),
@@ -490,7 +515,7 @@ public final class BiomeGameTests {
                 // The remote entities are fixtures to fill the cap, not evidence of natural spawning.
                 for (int i = 0; i < SkyIslandAquaticSpawns.GLOBAL_LIMIT; i++) {
                     var mob = EntityType.DROWNED.create(world, EntitySpawnReason.COMMAND);
-                    mob.setPos(remote.getX() + 0.5 + i % 4, remote.getY(), remote.getZ() + 0.5 + i / 4);
+                    mob.setPos(remote.getX() + 0.5 + i % 16, remote.getY(), remote.getZ() + 0.5 + i / 16);
                     check(test, world.addFreshEntity(mob), "could not create a global-cap fixture");
                     caps.add(mob);
                 }
@@ -508,7 +533,7 @@ public final class BiomeGameTests {
                         "expected " + SkyIslandAmbientSpawns.NIGHT_LIMIT + " land monsters with the aquatic cap full, got "
                                 + nightPopulation.size());
                 caps.forEach(Entity::discard);
-                for (int pass = 0; pass < 192; pass++) SkyIslandAmbientSpawns.spawnPulse(world);
+                for (int pass = 0; pass < 384; pass++) SkyIslandAmbientSpawns.spawnPulse(world);
                 var population = world.getEntities(EntityType.DROWNED, water, Entity::isAlive);
                 check(test, population.size() == SkyIslandAquaticSpawns.localLimit()
                                 && population.size() > Settings.DROWNED_LOCAL_LIMIT.get()
@@ -625,11 +650,12 @@ public final class BiomeGameTests {
         var world = test.getLevel();
         int interval = SkyIslandAmbientSpawns.INTERVAL;
         var phases = java.util.stream.IntStream.range(0, interval).filter(SkyIslandAquaticSpawns::isPulse).boxed().toList();
-        check(test, phases.size() == 15 && phases.containsAll(List.of(0, 33, 66)), "the aquatic cadence is not fivefold");
+        check(test, phases.size() == 30 && phases.containsAll(java.util.stream.IntStream.range(0, interval)
+                .filter(BiomeGameTests::previousDrownedPulse).boxed().toList()), "the aquatic cadence is not doubled");
         for (int i = 0; i < phases.size(); i++) {
             int nextPhase = i + 1 < phases.size() ? phases.get(i + 1) : interval;
             int delay = nextPhase - phases.get(i);
-            check(test, delay == 6 || delay == 7, "aquatic pulses are not evenly spaced");
+            check(test, delay == 3 || delay == 4, "aquatic pulses are not evenly spaced");
         }
         var origin = new BlockPos(-448, 20, -448);
         var chunk = new ChunkPos(origin);
@@ -653,7 +679,7 @@ public final class BiomeGameTests {
                 world.getServer().setDifficulty(Difficulty.HARD, true);
                 int oldBirths = countAquaticBirths(world, player, false);
                 int newBirths = countAquaticBirths(world, player, true);
-                check(test, oldBirths > 100 && newBirths >= 4.2 * oldBirths && newBirths <= 5.8 * oldBirths,
+                check(test, oldBirths > 500 && newBirths >= 1.8 * oldBirths && newBirths <= 2.2 * oldBirths,
                         "natural drowned count did not scale with pulses: " + oldBirths + " → " + newBirths);
                 LOGGER.info("Open-ocean births over 400 windows with the previous and current cadence: {} -> {}", oldBirths, newBirths);
             } finally {
@@ -671,7 +697,7 @@ public final class BiomeGameTests {
         world.getRandom().setSeed(20127L);
         for (int window = 0; window < 400; window++) {
             for (int phase = 0; phase < SkyIslandAmbientSpawns.INTERVAL; phase++) {
-                boolean pulse = currentCadence ? SkyIslandAquaticSpawns.isPulse(phase) : phase == 0 || phase == 33 || phase == 66;
+                boolean pulse = currentCadence ? SkyIslandAquaticSpawns.isPulse(phase) : previousDrownedPulse(phase);
                 if (pulse) SkyIslandAquaticSpawns.spawnPulse(world, players, false);
             }
             var spawned = world.getEntities(EntityType.DROWNED, volume, mob -> mob.getSpawnType() == EntitySpawnReason.NATURAL);
@@ -679,6 +705,10 @@ public final class BiomeGameTests {
             spawned.forEach(Entity::discard);
         }
         return births;
+    }
+
+    private static boolean previousDrownedPulse(int phase) {
+        return (phase * 15 + 14) % SkyIslandAmbientSpawns.INTERVAL < 15;
     }
 
     public static void drownedTridentEquipment(GameTestHelper test) {
@@ -713,6 +743,137 @@ public final class BiomeGameTests {
             }
         }
         return tridents;
+    }
+
+    public static void moddedNaturalSpawnFamilies(GameTestHelper test) {
+        var world = test.getLevel();
+        var starter = IslandEvents.STARTER_CORE;
+        var offshore = new BlockPos(-448, 20, -448);
+        var oceanChunk = new ChunkPos(offshore);
+        var forced = forceStarterChunks(world);
+        for (int x = oceanChunk.x - 2; x <= oceanChunk.x + 2; x++) {
+            for (int z = oceanChunk.z - 2; z <= oceanChunk.z + 2; z++) {
+                if (world.setChunkForced(x, z, true)) forced.add(new ChunkPos(x, z));
+            }
+        }
+        var mossSlime = fixtureType("moss_slime");
+        var taggedSlime = fixtureType("tagged_slime");
+        var reefDrowned = fixtureType("reef_drowned");
+        var player = fakePlayer(test);
+        test.startSequence().thenWaitUntil(() -> requireActiveChunks(test, forced)).thenExecute(() -> {
+            var families = SpawnFamilies.get(world);
+            check(test, families.family(mossSlime) == SpawnFamilies.Family.SLIME
+                            && families.family(reefDrowned) == SpawnFamilies.Family.DROWNED
+                            && families.family(taggedSlime) == SpawnFamilies.Family.SLIME
+                            && families.family(EntityType.MAGMA_CUBE) == null,
+                    "inheritance or entity tags did not identify the spawn families");
+            long oldTime = world.getDayTime();
+            var oldDifficulty = world.getDifficulty();
+            var land = new AABB(starter).inflate(64);
+            var sea = new AABB(offshore).inflate(Settings.DROWNED_MAX_DISTANCE.get());
+            world.players().add(player);
+            try {
+                world.getServer().setDifficulty(Difficulty.HARD, true);
+                setTime(world, DAY);
+                world.getRandom().setSeed(4097);
+                player.setPos(Vec3.atBottomCenterOf(starter.above()));
+                var slimes = new HashSet<EntityType<?>>();
+                for (int round = 0; round < 600 && slimes.size() < 3; round++) {
+                    SkyIslandAmbientSpawns.spawnPulse(world);
+                    var births = world.getEntitiesOfClass(Mob.class, land, families::isSlime);
+                    check(test, births.size() <= SkyIslandAmbientSpawns.SLIME_LIMIT, "the land variants did not share the cap");
+                    for (var mob : births) {
+                        check(test, mob.getSpawnType() == EntitySpawnReason.NATURAL
+                                        && (mob.getType() != mossSlime || (mob.getBlockX() & 1) == 0),
+                                "the slime variant bypassed its own placement predicate");
+                        slimes.add(mob.getType());
+                        mob.discard();
+                    }
+                }
+                check(test, slimes.equals(Set.of(EntityType.SLIME, mossSlime, taggedSlime)),
+                        "missing natural slime species on level one: " + slimes);
+                setTime(world, NIGHT);
+                for (int round = 0; round < 32; round++) SkyIslandAmbientSpawns.spawnPulse(world);
+                check(test, world.getEntitiesOfClass(Mob.class, land, families::isSlime).isEmpty(), "a slime variant spawned at night");
+
+                player.setPos(Vec3.atBottomCenterOf(offshore));
+                for (int phase : List.of(DAY, NIGHT)) {
+                    setTime(world, phase);
+                    world.updateSkyBrightness();
+                    var recorded = new HashSet<EntityType<?>>();
+                    for (int round = 0; round < 1200 && recorded.size() < 2; round++) {
+                        SkyIslandAquaticSpawns.spawnPulse(world, List.of(player), false);
+                        for (var mob : world.getEntitiesOfClass(Mob.class, sea, families::isDrowned)) {
+                            check(test, mob.getSpawnType() == EntitySpawnReason.NATURAL
+                                            && SkyIslandAquaticSpawns.darkWater(world, mob.blockPosition())
+                                            && (mob.getType() != reefDrowned || mob.getBlockY() <= 23),
+                                    "the aquatic variant bypassed its own depth or the shared habitat");
+                            recorded.add(mob.getType());
+                            mob.discard();
+                        }
+                    }
+                    check(test, recorded.equals(Set.of(reefDrowned, EntityType.DROWNED)),
+                            "missing natural drowned species in open ocean at time " + phase);
+                }
+                // Fill the local cap with the modded type. Vanilla must respect the shared count.
+                for (int i = 0; i < SkyIslandAquaticSpawns.localLimit(); i++) {
+                    var mob = reefDrowned.create(world, EntitySpawnReason.COMMAND);
+                    mob.snapTo(offshore.offset(14 + i % 5, 0, i / 5), 0, 0);
+                    check(test, world.addFreshEntity(mob), "failed to create a cap fixture");
+                }
+                for (int round = 0; round < 240; round++) SkyIslandAquaticSpawns.spawnPulse(world, List.of(player), false);
+                var capped = world.getEntitiesOfClass(Mob.class, sea, families::isDrowned);
+                check(test, capped.size() == SkyIslandAquaticSpawns.localLimit()
+                                && capped.stream().allMatch(mob -> mob.getType() == reefDrowned),
+                        "the aquatic variant cap did not constrain vanilla drowned");
+                LOGGER.info("External slime types {} and reef drowned spawned; variant-only aquatic cap {}", slimes, capped.size());
+            } finally {
+                world.players().remove(player);
+                world.getEntitiesOfClass(Mob.class, land, mob -> families.isSlime(mob) || SkyIslandSpawning.isNightMonster(mob.getType()))
+                        .forEach(Entity::discard);
+                world.getEntitiesOfClass(Mob.class, sea, families::isDrowned).forEach(Entity::discard);
+                setTime(world, oldTime);
+                world.getServer().setDifficulty(oldDifficulty, true);
+                forced.forEach(chunk -> world.setChunkForced(chunk.x, chunk.z, false));
+            }
+        }).thenSucceed();
+    }
+
+    public static void moddedDrownedEquipment(GameTestHelper test) {
+        var world = test.getLevel();
+        var pos = test.absolutePos(BlockPos.ZERO).atY(20);
+        var type = fixtureType("reef_drowned");
+        int samples = 6000;
+        int tridents = 0;
+        world.getRandom().setSeed(291847L);
+        var difficulty = world.getCurrentDifficultyAt(pos);
+        for (int i = 0; i < samples; i++) {
+            var mob = (Mob) type.create(world, EntitySpawnReason.NATURAL);
+            mob.snapTo(pos, 0, 0);
+            EventHooks.finalizeMobSpawn(mob, world, difficulty, EntitySpawnReason.NATURAL, null);
+            check(test, mob.getMainHandItem().is(Items.TRIDENT), "the fixture did not supply a trident in its own finalization");
+            var joining = new EntityJoinLevelEvent(mob, world);
+            NeoForge.EVENT_BUS.post(joining);
+            boolean hasTrident = mob.getMainHandItem().is(Items.TRIDENT);
+            if (hasTrident) tridents++;
+            NeoForge.EVENT_BUS.post(joining);
+            check(test, hasTrident == mob.getMainHandItem().is(Items.TRIDENT)
+                            && mob.getOffhandItem().is(Items.PRISMARINE_SHARD)
+                            && mob.getDropChances().byEquipment(EquipmentSlot.MAINHAND) == 0.4f,
+                    "variant equipment was rerolled or its exclusive gear or drop odds changed");
+        }
+        check(test, tridents >= 39 && tridents <= 81, "variant tridents outside 0.65–1.35%: " + tridents + "/" + samples);
+        var spawner = (Mob) type.create(world, EntitySpawnReason.SPAWNER);
+        spawner.snapTo(pos, 0, 0);
+        EventHooks.finalizeMobSpawn(spawner, world, difficulty, EntitySpawnReason.SPAWNER, null);
+        NeoForge.EVENT_BUS.post(new EntityJoinLevelEvent(spawner, world));
+        check(test, spawner.getMainHandItem().is(Items.TRIDENT), "a spawner variant had its equipment changed");
+        LOGGER.info("External drowned variant retained {} tridents over {} natural spawns", tridents, samples);
+        test.succeed();
+    }
+
+    private static EntityType<?> fixtureType(String name) {
+        return BuiltInRegistries.ENTITY_TYPE.getValue(Identifier.fromNamespaceAndPath("skyisland_gametest", name));
     }
 
     public static void levelOneCreativeSpawnsFromServerTicks(GameTestHelper test) {

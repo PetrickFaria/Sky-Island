@@ -68,6 +68,7 @@ public final class SkyIsland {
         bus.addListener(ExpansionPackets::register);
         bus.addListener(IslandCoreEntity::registerCapabilities);
         bus.addListener(SkyIsland::addCoreToCreativeTab);
+        bus.addListener(SpawnFamilies::onConfigReload);
 
         var gameplay = NeoForge.EVENT_BUS;
         gameplay.addListener(IslandEvents::tick);
@@ -79,6 +80,8 @@ public final class SkyIsland {
         gameplay.addListener(IslandEvents::createSpawn);
         gameplay.addListener(EventPriority.LOWEST, SkyIslandSpawning::filterMonsterList);
         gameplay.addListener(EventPriority.LOWEST, SkyIslandSpawning::checkSpawn);
+        gameplay.addListener(EventPriority.LOWEST, VariantTridents::onJoin);
+        gameplay.addListener(SpawnFamilies::onTagsUpdated);
         container.registerConfig(ModConfig.Type.SERVER, Settings.SPEC);
     }
 

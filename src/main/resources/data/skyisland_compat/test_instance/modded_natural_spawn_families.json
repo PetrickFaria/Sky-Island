@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:function",
+  "function": "skyisland_compat:modded_natural_spawn_families",
+  "environment": "skyisland_compat:modded_natural_spawn_families",
+  "structure": "skyisland_compat:test_area",
+  "max_ticks": 3000,
+  "sky_access": true
+}

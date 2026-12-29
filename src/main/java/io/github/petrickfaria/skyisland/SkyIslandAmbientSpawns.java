@@ -72,6 +72,8 @@ final class SkyIslandAmbientSpawns {
     }
 
     private static void spawnTerrestrial(ServerLevel world, List<ServerPlayer> players, boolean diagnose) {
+        if (players.isEmpty()) return;
+        var families = SpawnFamilies.get(world);
         boolean day = SkyIslandSpawning.isSlimeDay(world);
         int minimum = day ? Math.max(1, Settings.SLIME_MIN_DISTANCE.get()) : NIGHT_DISTANCE;
         int maximum = Math.min(128, Math.max(SEARCH_RADIUS, minimum + 16));
@@ -79,15 +81,17 @@ final class SkyIslandAmbientSpawns {
         int limit = day ? SLIME_LIMIT : NIGHT_LIMIT;
         for (ServerPlayer player : players) {
             var diagnostics = diagnose ? new SpawnDiagnostics() : null;
-            spawnNear(world, player, players, day, minimum, maximum, probability, limit, diagnostics);
+            spawnNear(world, player, players, families, day, minimum, maximum, probability, limit, diagnostics);
             if (diagnostics != null) diagnostics.log(world, player, probability);
         }
     }
 
-    private static void spawnNear(ServerLevel world, ServerPlayer player, List<ServerPlayer> players, boolean day,
+    private static void spawnNear(ServerLevel world, ServerPlayer player, List<ServerPlayer> players, SpawnFamilies families, boolean day,
                                   int minimum, int maximum, double probability, int limit, SpawnDiagnostics diagnostics) {
         double roll = world.getRandom().nextDouble();
-        int population = roll < probability || diagnostics != null ? population(world, player.blockPosition(), day) : 0;
+        Predicate<Mob> counts = day ? families::isSlime : mob -> mob.getType().getCategory() == MobCategory.MONSTER
+                && families.family(mob.getType()) == null;
+        int population = roll < probability || diagnostics != null ? population(world, player.blockPosition(), counts) : 0;
         if (diagnostics != null) {
             diagnostics.roll = roll;
             diagnostics.population = population;
@@ -100,36 +104,37 @@ final class SkyIslandAmbientSpawns {
             reject(diagnostics, Rejection.POPULATION);
             return;
         }
-        EntityType<?> type = day ? EntityType.SLIME : NIGHT_MONSTERS.getRandom(world.getRandom()).orElseThrow();
-        if (diagnostics != null) diagnostics.species = EntityType.getKey(type).toString();
+        EntityType<?> type = day ? families.choose(SpawnFamilies.Family.SLIME, world.getRandom())
+                : NIGHT_MONSTERS.getRandom(world.getRandom()).orElseThrow();
+        if (type == null) return;
         var search = new SpawnSearch(world, player, players, type, day, minimum * minimum, maximum * maximum, diagnostics);
         BlockPos site = search.find(player.blockPosition(), maximum, COLUMNS_PER_PULSE);
-        if (site == null || !spawn(world, type, site, day, limit, diagnostics) || !day) return;
+        if (site == null && day && type != EntityType.SLIME && families.allowsVanilla(SpawnFamilies.Family.SLIME)) {
+            type = EntityType.SLIME;
+            search = new SpawnSearch(world, player, players, type, true, minimum * minimum, maximum * maximum, diagnostics);
+            site = search.find(player.blockPosition(), maximum, COLUMNS_PER_PULSE);
+        }
+        if (diagnostics != null) diagnostics.species = EntityType.getKey(type).toString();
+        if (site == null || !spawn(world, type, site, counts, limit, diagnostics) || !day) return;
 
-        int largest = Settings.SLIME_MAX_GROUP_SIZE.get();
+        int largest = Math.min(Settings.SLIME_MAX_GROUP_SIZE.get(), families.maxSlimeGroup(type));
         int smallest = Math.min(largest, Settings.SLIME_MIN_GROUP_SIZE.get());
         if (smallest + world.getRandom().nextInt(largest - smallest + 1) == 2
-                && population(world, player.blockPosition(), true) < limit) {
+                && population(world, player.blockPosition(), counts) < limit) {
             BlockPos companion = search.find(site, GROUP_RADIUS, 16);
-            if (companion != null) spawn(world, type, companion, true, limit, diagnostics);
+            if (companion != null) spawn(world, type, companion, counts, limit, diagnostics);
         }
     }
 
-    private static int population(ServerLevel world, BlockPos origin, boolean day) {
+    private static int population(ServerLevel world, BlockPos origin, Predicate<Mob> counts) {
         return world.getEntitiesOfClass(Mob.class, new AABB(origin).inflate(POPULATION_RADIUS),
-                mob -> mob.isAlive() && countsTowardLimit(mob, day)).size();
+                mob -> mob.isAlive() && counts.test(mob)).size();
     }
 
-    private static boolean countsTowardLimit(Mob mob, boolean day) {
-        return day ? mob.getType() == EntityType.SLIME
-                : mob.getType() != EntityType.SLIME && mob.getType() != EntityType.DROWNED
-                        && mob.getType().getCategory() == MobCategory.MONSTER;
-    }
-
-    private static boolean spawn(ServerLevel world, EntityType<?> type, BlockPos pos, boolean day, int limit,
+    private static boolean spawn(ServerLevel world, EntityType<?> type, BlockPos pos, Predicate<Mob> counts, int limit,
                                  SpawnDiagnostics diagnostics) {
-        int available = limit - population(world, pos, day);
-        return insertNaturalMob(world, type, pos, available, mob -> countsTowardLimit(mob, day), diagnostics);
+        int available = limit - population(world, pos, counts);
+        return insertNaturalMob(world, type, pos, available, counts, diagnostics);
     }
 
     static boolean insertNaturalMob(ServerLevel world, EntityType<?> type, BlockPos pos, int available,
@@ -147,6 +152,10 @@ final class SkyIslandAmbientSpawns {
         if (!mob.checkSpawnObstruction(world)) return reject(diagnostics, Rejection.OBSTRUCTION);
         EventHooks.finalizeMobSpawn(mob, world, world.getCurrentDifficultyAt(pos), reason, null);
         // Finalization can enlarge a slime or add a jockey. Count passengers before adding the group.
+        if (type != EntityType.SLIME && type != EntityType.DROWNED && !SkyIslandSpawning.isNightMonster(type)
+                && !SkyIslandSpawning.collisionChunksLoaded(world, mob.getBoundingBox())) {
+            return reject(diagnostics, Rejection.CHUNK);
+        }
         if (!world.noCollision(mob, mob.getBoundingBox())) return reject(diagnostics, Rejection.FINAL_COLLISION);
         if (mob.getSelfAndPassengers().filter(entity -> entity instanceof Mob passenger && countsTowardLimit.test(passenger))
                 .count() > available) return reject(diagnostics, Rejection.POPULATION);
@@ -240,10 +249,20 @@ final class SkyIslandAmbientSpawns {
             if (!SpawnPlacements.isSpawnPositionOk(type, world, pos)) {
                 return rejectPlacement(pos, Rejection.VANILLA_PLACEMENT);
             }
-            if (!SpawnPlacements.checkSpawnRules(type, world, EntitySpawnReason.NATURAL, pos, world.getRandom())) {
+            if (day && type != EntityType.SLIME) {
+                var rejection = SkyIslandSpawning.slimeHabitatRejection(world, pos);
+                if (rejection != null) return reject(diagnostics, rejection);
+                if (!SpawnFamilies.checkVariantPlacement(SpawnFamilies.Family.SLIME, type, world, pos)) {
+                    return reject(diagnostics, Rejection.SPAWN_PLACEMENT);
+                }
+            } else if (!SpawnPlacements.checkSpawnRules(type, world, EntitySpawnReason.NATURAL, pos, world.getRandom())) {
                 return rejectPlacement(pos, Rejection.SPAWN_PLACEMENT);
             }
-            return world.noCollision(type.getSpawnAABB(x, pos.getY(), z)) || reject(diagnostics, Rejection.COLLISION);
+            var box = type.getSpawnAABB(x, pos.getY(), z);
+            if (day && type != EntityType.SLIME && !SkyIslandSpawning.collisionChunksLoaded(world, box)) {
+                return reject(diagnostics, Rejection.CHUNK);
+            }
+            return world.noCollision(box) || reject(diagnostics, Rejection.COLLISION);
         }
 
         private boolean rejectPlacement(BlockPos pos, Rejection fallback) {

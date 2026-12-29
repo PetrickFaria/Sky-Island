@@ -38,6 +38,7 @@ abstract class BiomeGameTestServerMixin {
     }
 
     private static boolean skyBiomeSuite() {
-        return "skyisland_biome".equals(System.getProperty("neoforge.enabledGameTestNamespaces"));
+        var namespace = System.getProperty("neoforge.enabledGameTestNamespaces");
+        return "skyisland_biome".equals(namespace) || "skyisland_compat".equals(namespace);
     }
 }

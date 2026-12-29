@@ -24,11 +24,11 @@ Selecione **Sky Island** na opção de tipo de mundo na criação do mundo. O Mi
 
 O Overworld de mundos novos usa exclusivamente o bioma **Sky Island**, com o clima de Planícies, água verde (`#4D984F`) e névoa subaquática verde suave (`#3A4F34`). Shaders e pacotes de recursos que substituem a renderização da água podem sobrepor a cor do bioma. Mundos Sky Island criados até a versão 1.0.2 continuam com o bioma salvo, inclusive nos chunks que forem gerados depois da atualização. O Minecraft armazena o bioma no gerador e nos chunks já explorados. A versão 1.0.3 usa os dados salvos para evitar reescrever esses chunks.
 
-O bioma Sky Island procura locais para monstros terrestres a cada 100 ticks (5 segundos a 20 TPS), desde a ilha inicial. A busca de afogados ocorre 15 vezes no mesmo intervalo. A procura usa chunks já carregados e ativos. A dificuldade Pacífico e a regra `doMobSpawning` desativam a geração.
+O bioma Sky Island procura locais para monstros terrestres a cada 100 ticks (5 segundos a 20 TPS), desde a ilha inicial. A busca de afogados ocorre 30 vezes no mesmo intervalo. A procura usa chunks já carregados e ativos. A dificuldade Pacífico e a regra `doMobSpawning` desativam a geração.
 
-- Durante o dia (ticks 0 a 11999), slimes são os únicos monstros terrestres que nascem naturalmente. Cada slime precisa de 11 × 11 blocos de piso plano de terra ou grama, três camadas desocupadas, céu aberto na posição de nascimento e luz artificial zero. A distância padrão é de 8 a 32 blocos. Cada rodada tem 50% de chance, por padrão, de tentar gerar um grupo de 1 a 2 slimes, sujeito ao limite de quatro vivos na vizinhança de 64 blocos. A chance efetiva é o dobro de `naturalSlimes.probability`, com teto de 100%.
+- Durante o dia (ticks 0 a 11999), slimes são os únicos monstros terrestres que nascem naturalmente. Cada slime precisa de 11 × 11 blocos de piso plano de terra ou grama, três camadas desocupadas, céu aberto nas 121 colunas e luz artificial zero. Tetos altos e blocos transparentes também bloqueiam o nascimento. A distância padrão é de 8 a 32 blocos. Cada rodada tem 50% de chance, por padrão, de tentar gerar um grupo de 1 a 2 slimes, sujeito ao limite de quatro vivos na vizinhança de 64 blocos. A chance efetiva é o dobro de `naturalSlimes.probability`, com teto de 100%.
 - À noite (ticks 12000 a 23999), nascem zumbis comuns, esqueletos comuns, aranhas comuns e creepers. A distância é de 12 a 32 blocos. Cada rodada tem 70% de chance de tentar gerar um monstro, com pesos 95/100/100/100, nessa ordem. O limite noturno é de oito monstros na vizinhança de 64 blocos. Aplicam-se as regras Vanilla de iluminação, piso e espaço, inclusive em áreas cobertas.
-- Afogados podem nascer a qualquer hora em água com luz de bloco zero e luz efetiva de até 7. Cada rodada aquática tem 20% de chance por jogador, com limite local padrão de 15 e teto de 72 afogados vivos carregados no Overworld Sky Island. A busca cobre a água do bioma dentro da distância 3D configurada em relação ao jogador, de 12 a 96 blocos por padrão, inclusive fora da projeção das ilhas. Cada afogado natural tem 1% de chance de nascer com tridente.
+- Afogados podem nascer a qualquer hora em água com luz de bloco zero e luz efetiva de até 7. Cada rodada aquática tem 20% de chance por jogador, com limite local padrão de 30 e teto de 144 afogados vivos carregados no Overworld Sky Island. A busca cobre a água do bioma dentro da distância 3D configurada em relação ao jogador, de 12 a 96 blocos por padrão, inclusive fora da projeção das ilhas. Cada afogado natural tem 1% de chance de nascer com tridente, quando aceita o equipamento.
 
 As mudanças de horário afetam os nascimentos naturais. Geradores, comandos, ovos de invocação, transformações e a divisão de slimes seguem suas próprias regras. Os animais de Planícies, lulas e salmões podem nascer se houver habitat adequado.
 
@@ -42,6 +42,7 @@ Use Java 21 e o Gradle Wrapper 9.5.0. Em Windows, use `gradlew.bat`.
 ./gradlew build
 ./gradlew runGameTestServer
 ./gradlew -PskyBiomeTests runGameTestServer
+./gradlew -PskyCompatibilityTests runGameTestServer
 ./gradlew runClient
 ```
 
@@ -61,6 +62,16 @@ Para diagnosticar a geração ambiental, defina `ambientSpawns = true` na seçã
 
 Em `[naturalSlimes]`, ajuste `minimumPlayerDistance` entre 0 e 128 blocos, `probability` entre 0 e 1 e `minGroupSize` e `maxGroupSize` entre 1 e 2. Se o mínimo superar o máximo, o jogo usa o máximo para ambos. A tag de blocos `skyisland:slime_spawnable_on` define as superfícies permitidas.
 
-Em `[naturalDrowned]`, ajuste `probability`, `localLimit`, `minimumPlayerDistance` e `maximumSearchDistance`. A probabilidade configurada se aplica a cada uma das 15 rodadas aquáticas por intervalo de 100 ticks. O limite local efetivo é cinco vezes o valor base de `localLimit`, até 72, inclusive em mundos existentes. Uma probabilidade de 0 ou um alcance máximo que não excede a distância mínima desativa a tentativa aquática.
+Em `[naturalDrowned]`, ajuste `probability`, `localLimit`, `minimumPlayerDistance` e `maximumSearchDistance`. A probabilidade configurada se aplica a cada uma das 30 rodadas aquáticas por intervalo de 100 ticks. O limite local efetivo é dez vezes o valor base de `localLimit`, até 144, inclusive em mundos existentes. Uma probabilidade de 0 ou um alcance máximo que não excede a distância mínima desativa a tentativa aquática.
+
+### Variantes de outros mods
+
+O Sky Island identifica entidades registradas que herdam de `Slime` ou `Drowned`. Cubos de magma ficam fora da detecção automática. A identificação é refeita após recarregar os datapacks ou a configuração do servidor.
+
+- Para adicionar uma variante sem essa herança, inclua seu ID em `data/skyisland/tags/entity_type/slime_variants.json` ou `drowned_variants.json` num datapack. Use `excluded_spawn_variants.json` para retirar uma variante da seleção automática.
+- Para incluir uma variante ou ajustar sua raridade sem um datapack, use `variants = ["outromod:entidade=5"]` em `[naturalSlimes]` ou `[naturalDrowned]`. O peso é relativo a 100 para a criatura Vanilla. Sem ajuste, o mod usa o menor peso positivo registrado para a variante nos biomas, ou 5 se ela não constar de nenhuma lista. Peso 0 desativa a seleção da entidade no Sky Island.
+- Afogados que herdam de `Drowned` ou estão na tag `skyisland:trident_users` podem receber um tridente se a mão principal estiver livre. Tridentes produzidos pelo equipamento inicial da variante também passam pelo sorteio de 1%. Itens exclusivos das variantes e probabilidades de drop são preservados.
+
+As variantes compartilham a taxa e os limites da família. A geração verifica as regras registradas pela entidade e os eventos do NeoForge. Quando uma regra delega ao teste Vanilla de slime ou afogado, o Sky Island aplica seu próprio habitat nessa etapa. Uma variante que exige outro bioma ou uma condição própria continua sujeita a essa restrição. Sistemas que inserem entidades diretamente ou usam uma causa diferente de `NATURAL` podem precisar de integração específica. Os GameTests de compatibilidade usam um mod NeoForge separado que registra variantes por herança e por tag.
 
 A proteção usa os eventos do NeoForge para quebra, explosões e destruição por entidades. Comandos administrativos podem alterar blocos e a proteção de outros mods depende de respeitarem esses hooks. O mod registra a autoria da borda em SavedData e acompanha as alterações de blocos pelo Minecraft em chunks carregados, inclusive para atualizar a prévia da expansão.

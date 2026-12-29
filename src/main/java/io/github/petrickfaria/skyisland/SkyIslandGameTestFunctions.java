@@ -77,6 +77,10 @@ public final class SkyIslandGameTestFunctions {
                     BiomeGameTests::naturalSlimesNearEachIslandCore);
             registry.register(Identifier.fromNamespaceAndPath("skyisland_biome", "open_daytime_habitat"),
                     BiomeGameTests::openDaytimeHabitat);
+            registry.register(Identifier.fromNamespaceAndPath("skyisland_compat", "modded_natural_spawn_families"),
+                    BiomeGameTests::moddedNaturalSpawnFamilies);
+            registry.register(Identifier.fromNamespaceAndPath("skyisland_compat", "modded_drowned_equipment"),
+                    BiomeGameTests::moddedDrownedEquipment);
         });
     }
 }

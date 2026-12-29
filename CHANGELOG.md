@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.4 — Minecraft 1.21.11 / NeoForge
+
+- Slimes naturais exigem céu aberto nas 121 colunas da clareira. Vidro e coberturas altas bloqueiam o spawn, inclusive longe do centro.
+- Afogados passam de 15 para 30 rodadas por 100 ticks. O limite local padrão passa a 30 e o teto global a 144.
+- Variantes de outros mods entram nas famílias de slimes e afogados por herança, tags ou configuração. As famílias compartilham tentativas e limites. Afogados compatíveis mantêm o sorteio de 1% para tridente.
+
 ## 1.0.3 — Minecraft 1.21.11 / NeoForge
 
 - Cada slime natural precisa de uma clareira plana de 11 × 11 sobre terra ou grama, com três camadas livres. Plantações, tochas e outros objetos na área impedem o nascimento.
